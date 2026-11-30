@@ -168,7 +168,7 @@ test("summary privacy and guide work with disabled modules and dark theme",async
  await page.locator("#authCancel").click();
  await guide.click();
  const topics=page.locator("#v86GuideTopics");
- await expect(topics.locator("section")).toHaveCount(12);
+ await expect(topics.locator("section")).toHaveCount(18);
  await topics.getByRole("button",{name:"Ekstreyi içe aktar"}).click();
  await expect(page.locator("#stmtDialog")).toBeVisible();
  await page.locator("#stmtClose").click();
@@ -197,4 +197,61 @@ test("account-bound local records stay locked without matching session",async({p
  await page.locator("#authPrivacyDetails summary").click();
  await expect(page.locator("#authPrivacyDetails")).toHaveJSProperty("open",true);
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem("butcem_account:test-owner:butcem_v1")).monthlyBudget)).toBe(1234);
+});
+
+test("two signed-in accounts and guest keep separate ledgers on one browser",async({page})=>{
+ await page.addInitScript(()=>{
+  if(!sessionStorage.getItem("isolation-fixture")){
+   localStorage.setItem("butcem_local_owner_v1","alice");
+   localStorage.setItem("butcem_v1",JSON.stringify({monthlyBudget:1234,transactions:[]}));
+   localStorage.setItem("butcem_account:bob:butcem_v1",JSON.stringify({monthlyBudget:523,transactions:[]}));
+   const settings=JSON.stringify({modules:["budget"],startView:"summary",theme:"light"});
+   for(const prefix of ["butcem_account:alice:","butcem_account:bob:","butcem_guest:"])
+    localStorage.setItem(prefix+"butcem_v5_preferences",settings);
+   sessionStorage.setItem("isolation-fixture","1");
+  }
+  const user=()=>{const id=sessionStorage.getItem("fake-user");return id?{id,email:id+"@example.test"}:null;};
+  const session=()=>user()?{user:user()}:null;
+  const client={createClient:()=>({auth:{
+   onAuthStateChange:()=>{},getSession:async()=>({data:{session:session()}}),
+   signInWithPassword:async({email})=>{sessionStorage.setItem("fake-user",email.split("@")[0]);return {data:{user:user()}};},
+   signOut:async()=>{sessionStorage.removeItem("fake-user");return {};}
+  },from:()=>({select:()=>{const query={eq:()=>query,order:()=>query,limit:()=>Promise.resolve({error:{code:"PGRST205"}}),maybeSingle:()=>Promise.resolve({data:null})};return query;}})})};
+  Object.defineProperty(window,"supabase",{get:()=>client,set(){}});
+ });
+ await page.goto("./");
+ const login=async email=>{
+  await page.locator("#authEmail").fill(email+"@example.test");
+  await page.locator("#authPassword").fill("test-password");
+  await page.locator("#signInBtn").click();
+  await expect.poll(()=>page.evaluate(()=>typeof bootOwner==="undefined"?null:[bootOwner,state.monthlyBudget])).toEqual([email,email==="alice"?1234:523]);
+ };
+ await login("bob");
+ await page.locator("#v6SummaryCloud").click();
+ await page.locator("#signOutBtn").click();
+ await expect.poll(()=>page.evaluate(()=>typeof bootOwner==="undefined"?null:[bootOwner,state.monthlyBudget])).toEqual(["",0]);
+ await page.locator("#v6SummaryCloud").click();
+ await login("alice");
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem("butcem_v1")).monthlyBudget)).toBe(1234);
+});
+
+test("V9 activation removes obsolete Bütçem shell without clearing unrelated caches or ledger",async({page})=>{
+ await page.route("**/upgrade-probe",route=>route.fulfill({contentType:"text/html",body:"<!doctype html><title>Cache fixture</title>"}));
+ await page.goto("./upgrade-probe");
+ const old=await page.evaluate(async()=>{
+  const scope=new URL("./",location.href).href;
+  const key="butcem-shell:"+scope+":8.7.4";
+  await caches.open(key);
+  await caches.open("unrelated-test-cache");
+  localStorage.setItem("butcem_v1",JSON.stringify({monthlyBudget:1234,transactions:[]}));
+  return key;
+ });
+ await page.goto("./");
+ await page.evaluate(()=>navigator.serviceWorker.ready);
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
+ const names=await page.evaluate(()=>caches.keys());
+ expect(names).not.toContain(old);
+ expect(names).toContain("unrelated-test-cache");
+ expect(names.some(name=>name.endsWith(":9.0.0"))).toBe(true);
+ expect(await page.evaluate(()=>state.monthlyBudget)).toBe(1234);
 });
