@@ -236,6 +236,7 @@ test("two signed-in accounts and guest keep separate ledgers on one browser",asy
 });
 
 test("V9 activation removes obsolete Bütçem shell without clearing unrelated caches or ledger",async({page})=>{
+ await page.route("**/upgrade-probe",route=>route.fulfill({contentType:"text/html",body:"<!doctype html><title>Cache fixture</title>"}));
  await page.goto("./upgrade-probe");
  const old=await page.evaluate(async()=>{
   const scope=new URL("./",location.href).href;
