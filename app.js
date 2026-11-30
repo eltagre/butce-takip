@@ -1,9 +1,36 @@
 const scopedKeys=["butcem_v1","butcem_v5_deleted_ids","butcem_v8_wealth","butcem_v8_prices","butcem_v81_market_cache","butcem_v7_finance","butcem_v5_preferences","butcem_v83_intelligence"];
 const ownerMarker="butcem_local_owner_v1";
-const bootOwner=localStorage.getItem(ownerMarker);
-function scopedKey(k){return bootOwner?"butcem_account:"+bootOwner+":"+k:k}
-function migrateScoped(){if(!bootOwner)return;for(const k of scopedKeys){const old=localStorage.getItem(k),dest=scopedKey(k);if(old!==null&&localStorage.getItem(dest)===null)localStorage.setItem(dest,old)}}
-migrateScoped();
+const activeAccountKey="butcem_active_account_v1";
+const legacyOwner=localStorage.getItem(ownerMarker);
+const bootOwner=sessionStorage.getItem(activeAccountKey) ?? legacyOwner ?? "";
+function scopedKey(key, owner=bootOwner){
+ return owner ? "butcem_account:"+owner+":"+key : legacyOwner ? "butcem_guest:"+key : key;
+}
+function migrateLegacy(owner){
+ const marker="butcem_account:"+owner+":legacy-imported";
+ if(localStorage.getItem(marker))return;
+ for(const key of scopedKeys){
+  const old=localStorage.getItem(key), dest=scopedKey(key,owner);
+  if(old!==null&&localStorage.getItem(dest)===null)localStorage.setItem(dest,old);
+ }
+ const templates=localStorage.getItem("butcem_templates_local");
+ if(templates!==null&&localStorage.getItem("butcem_templates_"+owner)===null){
+  localStorage.setItem("butcem_templates_"+owner,templates);
+ }
+ localStorage.setItem(marker,"1");
+}
+if(bootOwner&&bootOwner===legacyOwner)migrateLegacy(bootOwner);
+let switchingAccount=false;
+function accountMatches(){
+ return !switchingAccount&&bootOwner===(currentUser?.id||"")&&localStorage.getItem(ownerMarker)===legacyOwner;
+}
+window.addEventListener("storage", event=>{
+ if(event.key===ownerMarker&&event.newValue!==legacyOwner){
+  switchingAccount=true;
+  document.body.classList.add("v870-session-pending");
+  location.reload();
+ }
+});
 const KEY = scopedKey("butcem_v1");
 const DATA_VERSION=4;
 const DEFAULT_CATS=["Yemek","Kahve","Market","Benzin","Ulaşım","Alışveriş","Eğlence","Ev / Kira","Faturalar","Abonelikler","Sağlık","Eğitim","Seyahat / Tatil","Hediye","Kişisel Bakım","Araç","Evcil Hayvan","Vergi / Harç","Bağış","Diğer"];
@@ -16,7 +43,7 @@ function normalize(raw){
 }
 function load(){try{return normalize(JSON.parse(localStorage.getItem(KEY)))}catch(e){return normalize(null)}}
 let state=load();
-function save(renderNow=true,queueSync=true){const bound=localStorage.getItem("butcem_local_owner_v1");if(bound&&bound!==currentUser?.id)throw Error("Yerel kayıtlar başka hesaba bağlı.");state.dataVersion=DATA_VERSION;localStorage.setItem(KEY,JSON.stringify(state));if(renderNow)render();if(queueSync)queueCloudSync()}
+function save(renderNow=true,queueSync=true){if(!accountMatches())throw Error("Yerel kayıtlar başka hesaba bağlı.");state.dataVersion=DATA_VERSION;localStorage.setItem(KEY,JSON.stringify(state));if(renderNow)render();if(queueSync)queueCloudSync()}
 function money(n){return new Intl.NumberFormat("tr-TR",{style:"currency",currency:"TRY",maximumFractionDigits:2}).format(n||0)}
 function today(){let d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
 function shift(mk,n){let [y,m]=mk.split("-").map(Number),d=new Date(y,m-1+n,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`}
@@ -204,8 +231,7 @@ function setCloudUI(main,detail){
   if($("#accountSyncInfo"))$("#accountSyncInfo").textContent=detail||main;
 }
 function updateAuthDialog(){
-  const owner=localStorage.getItem("butcem_local_owner_v1");
-  const blocked=!!owner&&owner!==currentUser?.id;
+  const blocked=!accountMatches();
   document.body.classList.remove("v870-session-pending");
   document.body.classList.toggle("v865-account-locked",blocked);
   if(blocked){document.querySelectorAll("dialog[open]").forEach(d=>{if(d.id!=="authDialog")d.close()});if(!$("#authDialog").open)$("#authDialog").showModal();}
@@ -243,7 +269,7 @@ function mergeTransactions(local,remote){
  return [...m.values()];
 }
 function syncOwnerMatches(owner){
- return currentUser?.id===owner&&bootOwner===owner&&localStorage.getItem(ownerMarker)===owner;
+ return owner===bootOwner&&accountMatches();
 }
 function syncTime(value){return Date.parse(value)||0}
 
@@ -417,10 +443,7 @@ let cloudRerun=false;
 async function syncCloud(manual=false){
  if(!sb||!currentUser)return;
  if(cloudBusy){cloudRerun=true;return;}
- const ownerKey="butcem_local_owner_v1";
- const owner=localStorage.getItem(ownerKey);
- if(owner&&owner!==currentUser.id){setCloudUI("Eşitleme engellendi","Bu tarayıcıdaki kayıtlar başka bir hesaba bağlı. Veri karışmasını önlemek için ayrı tarayıcı profili kullan.");if(manual)alert("Bu cihazdaki yerel kayıtlar başka bir hesaba bağlı. Eşitleme yapılmadı.");return}
- if(!owner){if(!confirm("Bu tarayıcıdaki mevcut bütçe, finans ve portföy kayıtlarını "+(currentUser.email||"bu hesap")+" hesabına bağlamak istiyor musun? Yalnızca kayıtlar sana aitse onayla.")){setCloudUI("Eşitleme bekliyor","Yerel kayıtların hesap sahipliği onaylanmadı.");return}localStorage.setItem(ownerKey,currentUser.id);location.reload();return}
+ if(!accountMatches())return;
  cloudBusy=true;
  const syncOwner=currentUser.id;const assertOwner=()=>{if(!syncOwnerMatches(syncOwner))throw Error('Hesap değişti')};
  if(manual) setCloudUI("Senkronize ediliyor…","Cihaz ve hesabındaki veriler karşılaştırılıyor.");
@@ -457,33 +480,64 @@ function queueCloudSync(){
  if(!currentUser||!sb)return;
  clearTimeout(cloudTimer);cloudTimer=setTimeout(()=>syncCloud(false),2500);
 }
-async function refreshSession(){
- if(!sb)return;
- const {data,error}=await sb.auth.getSession();
- if(error){currentUser=null;updateAuthDialog();return}
- currentUser=data.session?.user||null;
+async function applySession(user,explicitLogout=false){
+ if(switchingAccount)return false;
+ currentUser=user||null;
+ const next=currentUser?.id||"";
+ if(!next&&bootOwner&&!explicitLogout&&sessionStorage.getItem(activeAccountKey)===null){
+  updateAuthDialog();
+  return false;
+ }
+ if(next!==bootOwner){
+  switchingAccount=true;
+  document.body.classList.add("v870-session-pending");
+  const hasGuestRecords=state.transactions.length>0||state.monthlyBudget>0||
+   !!localStorage.getItem("butcem_templates_local")||
+   scopedKeys.some(key=>key!=="butcem_v1"&&key!=="butcem_v5_preferences"&&localStorage.getItem(key)!==null);
+  try{
+   if(next&&!bootOwner&&!legacyOwner&&hasGuestRecords&&navigator.locks){
+    await navigator.locks.request(ownerMarker,()=>{
+     if(localStorage.getItem(ownerMarker))return;
+     if(confirm("Bu cihazdaki misafir kayıtları sana aitse hesabına kopyalayabilirsin. Kopyalansın mı?")){
+      localStorage.setItem(ownerMarker,next);
+      migrateLegacy(next);
+     }
+    });
+   }
+   sessionStorage.setItem(activeAccountKey,next);
+   location.reload();
+  }catch{
+   switchingAccount=false;
+   updateAuthDialog();
+   setCloudUI("Hesap değiştirilemedi","Tarayıcı depolaması kullanılamıyor. Yerel kayıtlar korunuyor.");
+  }
+  return false;
+ }
  updateAuthDialog();
- if(currentUser){
-   setCloudUI("Hesap bağlı",currentUser.email||"Giriş yapıldı");
-   await syncCloud(false);
- }else setCloudUI("Bu cihazda kayıtlı","Bulut hesabı bağlı değil.");
+ setCloudUI(next?"Hesap bağlı":"Bu cihazda kayıtlı",currentUser?.email||"Bulut hesabı bağlı değil.");
+ return true;
+}
+async function refreshSession(){
+ const {data,error}=await sb.auth.getSession();
+ if(error){updateAuthDialog();return}
+ if(await applySession(data.session?.user)&&currentUser)await syncCloud(false);
 }
 $("#signInBtn").onclick=async()=>{
  if(!sb){alert("Bulut bağlantısı henüz yapılandırılmadı.");return}
  const email=$("#authEmail").value.trim(),password=$("#authPassword").value;
  const {data,error}=await sb.auth.signInWithPassword({email,password});
  if(error){alert(error.message);return}
- currentUser=data.user;updateAuthDialog();await syncCloud(true);
+ if(await applySession(data.user))await syncCloud(true);
 };
 $("#signUpBtn").onclick=async()=>{
  if(!sb){alert("Bulut bağlantısı henüz yapılandırılmadı.");return}
  const email=$("#authEmail").value.trim(),password=$("#authPassword").value;
  const {data,error}=await sb.auth.signUp({email,password});
  if(error){alert(error.message);return}
- if(data.session){currentUser=data.user;updateAuthDialog();await syncCloud(true);alert("Hesabın oluşturuldu ve bu cihazdaki veriler hesabına aktarılıyor.");}
+ if(data.session){if(await applySession(data.user))await syncCloud(true);alert("Hesabın oluşturuldu ve bu cihazdaki veriler hesabına aktarılıyor.");}
  else alert("Hesap oluşturuldu. Supabase e-posta doğrulaması açıksa gelen kutundaki bağlantıya basıp sonra giriş yap.");
 };
-$("#signOutBtn").onclick=async()=>{if(sb){const {error}=await sb.auth.signOut();if(error){alert("Çıkış yapılamadı: "+error.message);return}}currentUser=null;updateAuthDialog();setCloudUI("Bu cihazda kayıtlı","Hesaptan çıkıldı. Yerel bütçe, finans ve portföy verilerin cihazda kalır.");};
+$("#signOutBtn").onclick=async()=>{if(sb){const {error}=await sb.auth.signOut();if(error){alert("Çıkış yapılamadı: "+error.message);return}}await applySession(null,true);};
 $("#syncNowBtn").onclick=()=>syncCloud(true);
 
  // Password recovery uses an isolated, memory-only auth client; no budget sync.
@@ -501,9 +555,12 @@ $("#syncNowBtn").onclick=()=>syncCloud(true);
 
 
 if(initCloudClient()){
- sb.auth.onAuthStateChange((_event,session)=>{currentUser=session?.user||null;updateAuthDialog();if(currentUser)setTimeout(()=>syncCloud(false),400);});
+ sb.auth.onAuthStateChange((event,session)=>{
+  setTimeout(async()=>{if(await applySession(session?.user,event==="SIGNED_OUT")&&currentUser)queueCloudSync();},0);
+ });
  refreshSession();
 }else{
+ updateAuthDialog();
  setCloudUI("Bu cihazda kayıtlı","V4 hazır; Supabase bağlantısı yapıldığında hesap ve bulut aktif olacak.");
 }
 
@@ -561,7 +618,7 @@ if("serviceWorker"in navigator){
     location.reload();
   });
 }
-state.dataVersion=DATA_VERSION;localStorage.setItem(KEY,JSON.stringify(state));render();
+render();
 ["txnSearch","txnScope","txnFilterType","txnFilterCategory","txnFilterPayment","txnSort"].forEach(id=>{const el=$("#"+id);if(el)el.addEventListener(id==="txnSearch"?"input":"change",()=>render())});
 $("#v6ExportFiltered").onclick=()=>v6ExportCurrentFilter();
 
@@ -1230,10 +1287,10 @@ function v86Guide(){
 }
 function v86Init(){ $("#financePlanOpen").onclick=FinancePlanningUI.open; $("#financeReportOpen").onclick=openFinanceReport; $("#financeShoppingOpen").onclick=openShoppingAnalysis; $("#financeHealthBadge").onclick=()=>{v5Show("assets");v8OpenTab("health");}; $("#summaryGuide").onclick=v86Guide; $("#v86GuideClose").onclick=()=>$("#v86Guide").close(); $("#v86Open").onclick=()=>$("#v86Menu").showModal();$("#v86Close").onclick=()=>$("#v86Menu").close();$("#v86Help").onclick=()=>{$("#v86Menu").close();v86Guide()};$("#v86Finance").onclick=()=>{$("#v86Menu").close();v5Show("finance")};$("#v86Settings").onclick=()=>{$("#v86Menu").close();$("#settingsBtn").click()};$("#v86Menu").querySelectorAll("input").forEach(e=>e.onchange=()=>{const p=v5GetPrefs()||{};p.modules=["budget",...Array.from($("#v86Menu").querySelectorAll("input[data-module]:checked"),x=>x.dataset.module)];p.wealthOptIn=$("#v86Wealth").checked;v5SetPrefs(p);v86Apply()});v86Apply();}
 
-function v87TemplateKey(){return "butcem_templates_"+(currentUser?.id||"local")}
+function v87TemplateKey(){return "butcem_templates_"+(bootOwner||(legacyOwner?"guest":"local"))}
 function v87MergeRecords(...lists){const m=new Map();for(const list of lists)for(const t of Array.isArray(list)?list:[]){if(!t||typeof t.id!=="string")continue;const old=m.get(t.id);if(!old||String(t.updatedAt||"")>String(old.updatedAt||"")||(String(t.updatedAt||"")===String(old.updatedAt||"")&&t.deleted))m.set(t.id,t)}return [...m.values()]}
 function v87Records(){try{return v87MergeRecords(JSON.parse(localStorage.getItem(v87TemplateKey())||"[]"))}catch(e){return []}}
-function v87WriteRecords(records){if(localStorage.getItem(ownerMarker)&&localStorage.getItem(ownerMarker)!==currentUser?.id)throw Error("Hesap kilitli");localStorage.setItem(v87TemplateKey(),JSON.stringify(records));queueCloudSync()}
+function v87WriteRecords(records){if(!accountMatches())throw Error("Hesap kilitli");localStorage.setItem(v87TemplateKey(),JSON.stringify(records));queueCloudSync()}
 function v87ReadTemplates(){return v87Records().filter(t=>!t.deleted).sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||""))).slice(0,30)}
 
 function v87SaveTemplate(){if($("#txnType").value!=="expense"||$("#category").value===TRANSFER_CAT)return v6Toast("Yalnızca harcama şablonu oluşturulabilir");const amount=Number($("#amount").value),description=$("#description").value.trim();if(!(amount>0)||!description)return v6Toast("Tutar ve açıklama gir");const t={id:crypto.randomUUID(),amount,description,category:$("#category").value,payment:$("#payment").value,cardName:$("#cardName").value.trim()};try{if(v87ReadTemplates().length>=30)return v6Toast("En fazla 30 şablon oluşturabilirsin");t.updatedAt=new Date().toISOString();v87WriteRecords(v87MergeRecords(v87Records(),[t]));v6Toast("Şablon kaydedildi; bağlı hesapta eşitleme bekliyor")}catch(e){v6Toast("Şablon kaydedilemedi")}}

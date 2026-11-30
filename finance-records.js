@@ -16,8 +16,7 @@ const FinanceRecords = (() => {
  const envelope=records=>({version:1,records:merge(records).sort((a,b)=>a.id.localeCompare(b.id,"en"))});
  const read=value=>value?.version===1?merge(value.records):[];
  function put(kind,value,id=crypto.randomUUID(),deleted=false){
-  const owner=localStorage.getItem(ownerMarker);
-  if(owner&&currentUser?.id!==owner)throw Error("Yerel kayıtlar başka hesaba bağlı.");
+  if(!accountMatches())throw Error("Yerel kayıtlar başka hesaba bağlı.");
   const prior=v83.financeV9;
   if(prior&&prior.version!==1)throw Error("Bu kayıt biçimi daha yeni bir Bütçem sürümü gerektiriyor.");
   const records=read(prior), previous=records.find(r=>r.id===id);
