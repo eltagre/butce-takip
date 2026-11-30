@@ -204,7 +204,7 @@ $("#csvImportFile").onchange=async e=>{
   e.target.value="";
 };
 
-$("#csvBtn").onclick=()=>{let rows=[["Tarih","Tür","Kategori","Tutar","Ödeme","Açıklama"]];state.transactions.forEach(t=>rows.push([t.date,t.type,t.category,t.amount,t.payment,t.description||""]));let csv=rows.map(r=>r.map(v=>`"${String(v).replaceAll('"','""')}"`).join(",")).join("\n");download(`butcem-${today()}.csv`,"\ufeff"+csv,"text/csv;charset=utf-8")};
+$("#csvBtn").onclick=()=>{let rows=[["Tarih","Tür","Kategori","Tutar","Ödeme","Açıklama"]];state.transactions.forEach(t=>rows.push([t.date,t.type,t.category,t.amount,t.payment,t.description||""]));let csv=rows.map(r=>r.map(v=>`"${safeCsvValue(v).replaceAll('"','""')}"`).join(",")).join("\n");download(`butcem-${today()}.csv`,"\ufeff"+csv,"text/csv;charset=utf-8")};
 function updateBackupStatus(){let el=$("#backupStatus");if(!el)return;if(state.lastBackupAt){let d=new Date(state.lastBackupAt);el.textContent=`Son manuel tam yedek: ${d.toLocaleString("tr-TR")}. Yerel kayıtlar ayrıca cihazda tutuluyor.`}else el.textContent="Henüz tam yedek alınmadı. Kayıtların şu anda bu cihazda saklanıyor."}
 
 
@@ -907,7 +907,11 @@ function v6Toast(text,actionText="",actionFn=null){
  $("#v6ToastText").textContent=text;btn.style.display=actionFn?"inline-block":"none";btn.textContent=actionText||"Geri al";btn.onclick=()=>{clearTimeout(v6ToastTimer);el.classList.remove("show");actionFn?.()};
  el.classList.add("show");clearTimeout(v6ToastTimer);v6ToastTimer=setTimeout(()=>el.classList.remove("show"),2600);
 }
-function v6CsvCell(v){const s=String(v??"");return /[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s}
+function safeCsvValue(value){
+ const cell=String(value??"");
+ return typeof value==="string"&&/^\s*[=+@-]|^[\t\r\n]/.test(cell)?"'"+cell:cell;
+}
+function v6CsvCell(v){const s=safeCsvValue(v);return /[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s}
 function v6CurrentFiltered(){
  const scope=$("#txnScope")?.value||"month",search=($("#txnSearch")?.value||"").trim().toLocaleLowerCase("tr-TR"),ft=$("#txnFilterType")?.value||"all",fc=$("#txnFilterCategory")?.value||"all",fp=$("#txnFilterPayment")?.value||"all",sort=$("#txnSort")?.value||"date_desc";
  let arr=(scope==="all"?state.transactions:state.transactions.filter(t=>t.date&&t.date.startsWith(selectedMonth))).filter(t=>(ft==="all"||budgetType(t)===ft)&&(fc==="all"||t.category===fc)&&(fp==="all"||(t.cardName||t.payment)===fp)&&(!search||[t.description,t.category,t.payment,t.cardName,t.note,String(t.amount)].join(" ").toLocaleLowerCase("tr-TR").includes(search)));
