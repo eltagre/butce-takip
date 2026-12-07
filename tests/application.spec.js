@@ -168,7 +168,7 @@ test("summary privacy and guide work with disabled modules and dark theme",async
  await page.locator("#authCancel").click();
  await guide.click();
  const topics=page.locator("#v86GuideTopics");
- await expect(topics.locator("section")).toHaveCount(12);
+ await expect(topics.locator("section")).toHaveCount(15);
  await topics.getByRole("button",{name:"Ekstreyi içe aktar"}).click();
  await expect(page.locator("#stmtDialog")).toBeVisible();
  await page.locator("#stmtClose").click();
@@ -197,4 +197,102 @@ test("account-bound local records stay locked without matching session",async({p
  await page.locator("#authPrivacyDetails summary").click();
  await expect(page.locator("#authPrivacyDetails")).toHaveJSProperty("open",true);
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem("butcem_account:test-owner:butcem_v1")).monthlyBudget)).toBe(1234);
+});
+
+test("Backtest and Alternative Universe share exact values and accessible axes",async({page})=>{
+ await page.goto("./");
+ await page.evaluate(()=>{
+  v8.btRows=[{symbol:"GRAM",weight:100}];
+  v8.compare=[{name:"Gram Altın",symbol:"GRAM"},{name:"Dolar",symbol:"USD"}];
+  v8Prices={GRAM:[["2025-01-31",100],["2025-02-03",110],["2025-02-04",121]],
+   USD:[["2025-01-31",20],["2025-02-03",22],["2025-02-04",23]]};
+  const prefs=v5GetPrefs();prefs.modules.push("compare");v5SetPrefs(prefs);v86Apply();v5Show("assets");v8OpenTab("backtest");
+ });
+ await page.locator("#v8BtStart").fill("2025-01-31");
+ await page.locator("#v8BtEnd").fill("2025-02-04");
+ await page.locator("#v8BtContribution").fill("10000");
+ await page.locator("#v8BtFrequency").selectOption("monthly");
+ await page.locator("#investmentManualTry").check();
+ await page.locator("#v8RunBacktest").click();
+ await expect(page.locator("#v8BtStats")).toContainText("132.000,00");
+ const plot=page.locator("#v8BtChart svg");
+ await plot.focus();await plot.press("Home");
+ await expect(page.locator("#v8BtChart [data-axis=date]")).toHaveText("31/01/2025");
+ await expect(page.locator("#v8BtChart [data-axis=value]")).toHaveText("100.000 TL");
+ await expect(page.locator("#v8BtChart [data-crosshair]")).toHaveCount(2);
+ await plot.press("End");
+ await expect(page.locator("#v8BtChart .investment-tooltip")).toContainText("Anapara 110.000 TL");
+ await page.locator('[data-v8tab="compare"]').click();
+ await page.locator("#v8RunCompare").click();
+ await expect(page.locator("#v8CompareTable tbody tr").first()).toContainText("132.000,00");
+ await expect(page.locator("#v8CompareChart .investment-tooltip")).toContainText("Dolar");
+ await page.locator("#v8CompareChart").getByRole("button",{name:"Dolar · eksen"}).click();
+ await expect(page.locator("#v8CompareChart [data-axis=value]")).toHaveText("125.454,55 TL");
+});
+
+test("custom categories persist, rename and archive without erasing history",async({page})=>{
+ await page.goto("./");
+ await page.locator("#v85QuickIncome").click();
+ page.once("dialog",dialog=>dialog.accept("  Staj   Geliri  "));
+ await page.locator("#category").selectOption("__new_category__");
+ await expect(page.locator("#category")).toHaveValue("Staj Geliri");
+ await page.locator("#amount").fill("1250");
+ await page.locator("#txnForm").getByRole("button",{name:"Kaydet"}).click();
+ await page.reload();
+ expect(await page.evaluate(()=>state.transactions[0].category)).toBe("Staj Geliri");
+ await page.locator("#v6SummarySettings").click();
+ await page.locator("#categoryManagerOpen").click();
+ await page.locator("#categoryManagerType").selectOption("income");
+ await page.locator("#categoryManagerList").getByRole("button",{name:"Staj Geliri"}).click();
+ await page.locator("#categoryManagerName").fill("Staj Ödemesi");
+ await page.locator("#categoryManagerSave").click();
+ expect(await page.evaluate(()=>state.transactions[0].category)).toBe("Staj Ödemesi");
+ await page.locator("#categoryManagerList").getByRole("button",{name:"Staj Ödemesi"}).click();
+ await page.locator("#categoryManagerArchive").click();
+ expect(await page.evaluate(()=>[CategoryCatalog.optionsFor("income").includes("Staj Ödemesi"),state.transactions[0].category,Boolean(CategoryCatalog.records().find(r=>r.name==="Staj Ödemesi")?.archiveAt)])).toEqual([false,"Staj Ödemesi",true]);
+});
+
+test("manual land and deposit use independent asset classes and date-aware values",async({page})=>{
+ await page.goto("./");
+ await page.evaluate(()=>v8OpenAsset());
+ await page.locator("#v8AssetName").fill("Tarla");
+ await page.locator("#v8AssetType").selectOption("realestate");
+ page.once("dialog",dialog=>dialog.accept("Uzun Vadeli"));
+ await page.locator("#assetNewCategory").click();
+ await page.locator("#v8AssetQty").fill("4");
+ await page.locator("#v8AssetPrice").fill("12000000");
+ await page.locator("#assetInputMode").selectOption("total");
+ await page.locator("#assetUnit").fill("dönüm");
+ await page.locator("#v8AssetForm").getByRole("button",{name:"Kaydet"}).click();
+ expect(await page.evaluate(()=>[v8.assets[0].price,v8.assets[0].valuationHistory[0].total,InvestmentAssets.displayName(v8.assets[0])])).toEqual([3000000,12000000,"Uzun Vadeli"]);
+ await page.evaluate(()=>v8OpenAsset());
+ await page.locator("#v8AssetName").fill("Vadeli Hesap");
+ await page.locator("#v8AssetType").selectOption("deposit");
+ await page.locator("#depositBank").fill("Örnek Banka");
+ await page.locator("#depositPrincipal").fill("1000000");
+ await page.locator("#depositAnnual").fill("40");
+ await page.locator("#depositTax").fill("15");
+ await expect(page.locator("#depositResult")).toContainText("1.029.808,22");
+ await page.locator("#v8AssetForm").getByRole("button",{name:"Kaydet"}).click();
+ expect(await page.evaluate(()=>[v8.assets[1].type,v8.assets[1].deposit.days,state.transactions.length])).toEqual(["deposit",32,0]);
+});
+
+test("historical provider requests include dates and reject a mismatched venue",async({page})=>{
+ await page.goto("./");
+ const data=await page.evaluate(async()=>{
+  const requests=[];
+  v81Market=async(_action,p)=>{
+   requests.push(p);
+   const data={meta:{symbol:p.symbol,currency:p.symbol==="QQQ"?"USD":"TRY",mic_code:p.symbol==="THYAO"?"XNAS":p.mic_code},
+    values:[{datetime:"2025-01-02",close:p.symbol==="USD/TRY"?"35":"100"},{datetime:"2025-01-03",close:p.symbol==="USD/TRY"?"36":"110"}]};
+   return {data};
+  };
+  const h=await InvestmentData.prepare(["QQQ"],"2025-01-02","2025-01-03");
+  let rejection="";
+  try{await InvestmentData.prepare(["THYAO@XIST"],"2025-01-02","2025-01-03");}catch(error){rejection=error.message;}
+  return {requests,rejection,values:h.QQQ.map(r=>r[1])};
+ });
+ expect(data.requests[0]).toMatchObject({start_date:"2024-12-26",end_date:"2025-01-03"});
+ expect(data.values).toEqual([3500,3960]);
+ expect(data.rejection).toContain("borsa eşleşmesi");
 });

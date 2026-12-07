@@ -1,0 +1,113 @@
+"use strict";
+
+const InvestmentChart=(()=>{
+ const make=(tag,value)=>{const el=document.createElement(tag);if(value!==undefined)el.textContent=value;return el;};
+ const svg=(tag,attrs)=>{const el=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
+ const money=new Intl.NumberFormat("tr-TR",{maximumFractionDigits:2});
+ const value=n=>money.format(n)+" TL";
+ const short=new Intl.DateTimeFormat("tr-TR",{month:"short",year:"2-digit",timeZone:"UTC"});
+ const full=new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"numeric",year:"numeric",timeZone:"UTC"});
+ const palette=["#008b72","#df7846","#5277bd","#a670ca","#8e7c42","#b24b62"];
+ function render(host,results){
+  host.replaceChildren();
+  if(!results.length){host.append(make("p","Grafik için başarılı hesaplama gerekli."));return;}
+  const data=results.map(({name,result},i)=>({name,visible:true,color:palette[i%palette.length],points:result.points}));
+  const dates=[...new Set(data.flatMap(r=>r.points.map(p=>p.date)))].sort();
+  for(const series of data)series.index=new Map(series.points.map(p=>[p.date,p]));
+  let lo=0,hi=dates.length-1,active=0,selected=hi;
+  const toolbar=make("div"),legend=make("div"),outputs=make("div"),readout=make("div");
+  toolbar.className=legend.className="investment-controls";
+  outputs.className="investment-axes";readout.className="investment-tooltip";
+  const xLabel=make("output"),yLabel=make("output");xLabel.className="investment-x";yLabel.className="investment-y";
+  xLabel.dataset.axis="date";yLabel.dataset.axis="value";
+  const plot=svg("svg",{viewBox:"0 0 760 300",tabindex:"0",role:"group","aria-label":"Portföy grafiği. Ok tuşlarıyla tarih seç."});
+  outputs.append(plot,xLabel,yLabel);
+  const capital=make("input");capital.type="checkbox";
+  const capitalLabel=make("label","Anaparayı göster");capitalLabel.prepend(capital);
+  const button=(parent,label,action)=>{const el=make("button",label);el.type="button";el.className="ghost";el.onclick=action;parent.append(el);return el;};
+  for(const [label,months] of [["1 ay",1],["3 ay",3],["6 ay",6],["1 yıl",12],["3 yıl",36],["5 yıl",60],["Tümü",0]]){
+   button(toolbar,label,()=>{
+    hi=dates.length-1; const boundary=new Date(dates[hi]+"T00:00:00Z");boundary.setUTCMonth(boundary.getUTCMonth()-months);
+    lo=months?Math.max(0,dates.findIndex(d=>Date.parse(d)>=boundary.getTime())):0;
+    if(lo===hi)lo=Math.max(0,hi-1);selected=hi;draw();
+   });
+  }
+  const move=offset=>{const width=hi-lo;lo=Math.max(0,Math.min(dates.length-1-width,lo+offset));hi=lo+width;selected=Math.max(lo,Math.min(hi,selected));draw();};
+  button(toolbar,"Sola kaydır",()=>move(-Math.max(1,Math.floor((hi-lo)/4))));
+  button(toolbar,"Sağa kaydır",()=>move(Math.max(1,Math.floor((hi-lo)/4))));
+  button(toolbar,"Yakınlaştır",()=>{lo=Math.min(hi-1,lo+Math.max(1,Math.floor((hi-lo)/3)));selected=hi;draw();});
+  button(toolbar,"Uzaklaştır",()=>{lo=Math.max(0,lo-Math.max(1,Math.floor((hi-lo)/2)));hi=Math.min(dates.length-1,hi+Math.max(1,Math.floor((hi-lo)/4)));draw();});
+  button(toolbar,"Sıfırla",()=>{lo=0;hi=selected=dates.length-1;draw();});
+  toolbar.append(capitalLabel);capital.onchange=draw;
+  const selectors=[];
+  for(const [index,series] of data.entries()){
+   const label=make("label",series.name),toggle=make("input");toggle.type="checkbox";toggle.checked=true;
+   label.prepend(toggle);label.style.borderColor=series.color;legend.append(label);
+   toggle.onchange=()=>{
+    if(!toggle.checked&&data.filter(r=>r.visible).length===1){toggle.checked=true;return;}
+    series.visible=toggle.checked;
+    if(!data[active].visible)active=data.findIndex(r=>r.visible);
+    draw();
+   };
+   selectors.push(button(legend,series.name+" · eksen",()=>{if(series.visible){active=index;draw();}}));
+  }
+  host.append(toolbar,legend,outputs,readout);
+  function draw(){
+   const visible=data.filter(r=>r.visible);
+   selectors.forEach((b,i)=>{b.disabled=!data[i].visible;b.setAttribute("aria-pressed",String(i===active));});
+   const minimum=Date.parse(dates[lo]),maximum=Date.parse(dates[hi]),span=Math.max(86400000,maximum-minimum);
+   const slice=r=>r.points.filter(p=>p.date>=dates[lo]&&p.date<=dates[hi]);
+   const all=visible.flatMap(r=>slice(r).flatMap(p=>capital.checked?[p.value,p.invested]:[p.value]));
+   if(!all.length){plot.replaceChildren();xLabel.textContent=yLabel.textContent="";readout.textContent="Bu aralıkta görünür veri yok.";return;}
+   const low=Math.min(...all),high=Math.max(...all),pad=Math.max(1,(high-low)*.07);
+   const bottom=Math.max(0,low-pad),top=high+pad;
+   const x=d=>54+(Date.parse(d)-minimum)*608/span,y=n=>266-(n-bottom)*246/(top-bottom);
+   plot.replaceChildren();
+   for(let i=0;i<5;i++){
+    const amount=bottom+(top-bottom)*i/4, ypos=y(amount);
+    plot.append(svg("line",{x1:54,x2:662,y1:ypos,y2:ypos,class:"investment-grid"}));
+    const text=svg("text",{x:670,y:ypos+4});text.textContent=money.format(Math.round(amount));plot.append(text);
+    const tick=svg("text",{x:54+608*i/4,y:288,"text-anchor":i===0?"start":i===4?"end":"middle"});
+    tick.textContent=short.format(new Date(minimum+(maximum-minimum)*i/4));plot.append(tick);
+   }
+   for(const series of visible){
+    const points=slice(series);
+    const line=(key,style)=>svg("polyline",{points:points.map(p=>x(p.date)+","+y(p[key])).join(" "),fill:"none",stroke:series.color,"stroke-width":2,"vector-effect":"non-scaling-stroke",...(style?{"stroke-dasharray":"4 3"}:{})});
+    plot.append(line("value",false));if(capital.checked)plot.append(line("invested",true));
+   }
+   const tracking=svg("g",{"data-tracking":""});
+   plot.append(tracking);
+   function track(index){
+    selected=Math.max(lo,Math.min(hi,index));
+    const day=dates[selected],points=visible.map(r=>[r,r.index.get(day)]).filter(([,p])=>p);
+    const horizontal=data[active].index.get(day);
+    tracking.replaceChildren(svg("line",{x1:x(day),x2:x(day),y1:20,y2:266,class:"investment-crosshair","data-crosshair":"vertical"}));
+    if(horizontal)tracking.append(svg("line",{x1:54,x2:662,y1:y(horizontal.value),y2:y(horizontal.value),class:"investment-crosshair","data-crosshair":"horizontal"}));
+    for(const [r,p] of points)tracking.append(svg("circle",{cx:x(day),cy:y(p.value),r:4,fill:r.color}));
+    xLabel.textContent=full.format(new Date(day));xLabel.style.left=(x(day)/760*100)+"%";
+    yLabel.textContent=horizontal?value(horizontal.value):"Fiyat yok";yLabel.style.top=((horizontal?y(horizontal.value):20)/300*100)+"%";
+    readout.replaceChildren(make("strong",xLabel.textContent));
+    for(const r of visible){
+     const p=r.index.get(day);
+     const card=make("p",p?r.name+" · "+value(p.value)+" · Anapara "+value(p.invested)+" · Net "+value(p.gain)+" · Anaparaya göre %"+money.format(p.return*100):r.name+" · Bu tarihte fiyat yok");
+     if(p?.quotes.length===1){const q=p.quotes[0];card.append(document.createTextNode(" · "+q.symbol+" fiyat "+money.format(q.price??q.value)+(q.fx?" · Kur "+money.format(q.fx)+" ("+q.fxDate+")":"")));}
+     readout.append(card);
+    }
+   }
+   plot.onpointermove=plot.onpointerdown=event=>{
+    const rect=plot.getBoundingClientRect(),time=minimum+((event.clientX-rect.left)/rect.width*760-54)*span/608;
+    let left=lo,right=hi;
+    while(left<right){const mid=(left+right)>>1;if(Date.parse(dates[mid])<time)left=mid+1;else right=mid;}
+    track(left>lo&&Math.abs(Date.parse(dates[left-1])-time)<Math.abs(Date.parse(dates[left])-time)?left-1:left);
+   };
+   plot.onkeydown=event=>{
+    if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
+    event.preventDefault();
+    track(event.key==="Home"?lo:event.key==="End"?hi:selected+(event.key==="ArrowLeft"?-1:1));
+   };
+   track(selected);
+  }
+  draw();
+ }
+ return {render};
+})();
