@@ -65,6 +65,8 @@ const CategoryCatalog=(()=>{
   const row={id:prior?.id||crypto.randomUUID(),kind,name,color:color(options.color||prior?.color),
    icon:icons.includes(options.icon)?options.icon:prior?.icon||"budget",archived:options.archived??prior?.archived??false,
    aliases:prior?.aliases||[],updatedAt:new Date(Math.max(Date.now(),(Date.parse(prior?.updatedAt)||0)+1)).toISOString()};
+  if(options.archived!==undefined)row.archiveAt=row.updatedAt;
+  else if(prior?.archiveAt)row.archiveAt=prior.archiveAt;
   v7.categoryCatalog=merge(records(),[row]);applyAliases();fillLists();v7Save(false);save();v5Refresh();return row;
  }
  function create(kind,select){
