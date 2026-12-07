@@ -5,7 +5,7 @@ const ASSETS = [
  "index.html", "manifest.json", "icon.svg", "design.css?v=8.7.4", "vendor/supabase-2.119.2.js",
  "supabase-config.js?v=8.2", "app.js?v=8.7.5",
  "statements.js?v=8.7.5", "receipt-parser.js?v=8.7.4", "receipt-image.js?v=8.7.5", "receipts.js?v=8.7.5",
- "investment.css?v=1", "investment-assets.js?v=1", "investment-categories.js?v=1",
+ "investment.css?v=1", "investment-assets.js?v=2", "investment-categories.js?v=1",
  "investment-engine.js?v=1", "investment-data.js?v=1", "investment-chart.js?v=1"
 ].map(path => new URL(path,SCOPE).href);
 
