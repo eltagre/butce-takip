@@ -306,7 +306,7 @@ test("custom categories persist, rename and archive without erasing history",asy
  expect(await page.evaluate(()=>state.transactions[0].category)).toBe("Staj Ödemesi");
  await page.locator("#categoryManagerList").getByRole("button",{name:"Staj Ödemesi"}).click();
  await page.locator("#categoryManagerArchive").click();
- expect(await page.evaluate(()=>[CategoryCatalog.optionsFor("income").includes("Staj Ödemesi"),state.transactions[0].category])).toEqual([false,"Staj Ödemesi"]);
+ expect(await page.evaluate(()=>[CategoryCatalog.optionsFor("income").includes("Staj Ödemesi"),state.transactions[0].category,Boolean(CategoryCatalog.records().find(r=>r.name==="Staj Ödemesi")?.archiveAt)])).toEqual([false,"Staj Ödemesi",true]);
 });
 
 test("manual land and deposit use independent asset classes and date-aware values",async({page})=>{
