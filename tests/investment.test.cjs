@@ -43,3 +43,17 @@ test("commission and 32-day withholding match independent arithmetic",()=>{
  assert.equal(r.final,108900);
  assert.equal(r.fees,1100);
 });
+test("deposit scenario matches the independent maturity example and each venue reuses it",()=>{
+ const opts={start:"2025-01-01",end:"2025-02-02",capital:1000000,annual:.4,tax:.15,days:32};
+ const r=require("../investment-engine").simulateDeposit(opts);
+ assert.equal(r.final,1029808.22);
+ assert.equal(r.points.at(-1).value,r.final);
+ assert.deepEqual(r,require("../investment-engine").simulateDeposit(opts));
+});
+test("category archive survives a stale rename and Turkish names normalize",()=>{
+ const {key,merge}=require("../investment-categories");
+ assert.equal(key("  İŞ   GİDERİ "),"iş gideri");
+ const a={id:"c1",kind:"expense",name:"İş",updatedAt:"2025-01-02T00:00:00Z",archiveAt:"2025-01-02T00:00:00Z",archived:true};
+ const b={...a,name:"İş gideri",updatedAt:"2025-01-03T00:00:00Z",archiveAt:undefined,archived:false};
+ assert.deepEqual([merge([a],[b])[0].archived,merge([a],[b])[0].aliases],[true,["İş"]]);
+});
