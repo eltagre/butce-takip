@@ -9,6 +9,7 @@ const InvestmentAssets=(()=>{
   if(!Number.isFinite(elapsed))throw Error("Mevduat tarihi geçersiz.");
   if(elapsed<0)return {active:false,value:0,elapsed,closed:0,paid:0};
   const closed=d.renew?Math.floor(elapsed/d.days):Math.min(1,Math.floor(elapsed/d.days));
+  if(closed>1200)return {active:true,value:d.principal,elapsed,closed,paid:0,unavailable:true};
   const completed=closed?InvestmentEngine.deposit({...d,cycles:closed,renewal:d.next??d.annual}).periods.at(-1):null;
   const current=completed?.balance??d.principal;
   const remaining=closed&&!d.renew?0:elapsed%d.days;
@@ -71,6 +72,7 @@ const InvestmentAssets=(()=>{
    try{
     const d=readDeposit(),final=InvestmentEngine.deposit({...d,renewal:d.next??d.annual}).periods[0];
     const todayValue=estimate(d,today()),remaining=Math.max(0,d.days-Math.max(0,todayValue.elapsed));
+    if(todayValue.unavailable)throw Error("1.200 vade üzerinde birikmiş faiz hesaplanamıyor. Portföyde kayıtlı anapara gösteriliyor.");
     const fmt=n=>Number(n).toLocaleString("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2});
     const currency=q("v8AssetCurrency").value;
     q("depositResult").textContent="Geçen "+Math.max(0,todayValue.elapsed)+" gün · İlk vadeye kalan "+remaining+
@@ -117,20 +119,21 @@ const InvestmentAssets=(()=>{
    const asset=v8.assets.find(a=>a.id===q("v8AssetId").value);
    if(!asset?.deposit||asset.deposit.renew||asset.deposit.compound||estimate(asset.deposit,today()).closed<1)return;
    const d=asset.deposit,id="deposit-interest:"+asset.id+":"+d.start+":"+d.days;
-   if(state.transactions.some(t=>t.id===id)||deletedIds().has(id)){v6Toast("Bu dönem için gelir kaydı zaten oluşturuldu.");return;}
+   if(asset.postedDepositInterest?.includes(id)||state.transactions.some(t=>t.id===id)||deletedIds().has(id)){v6Toast("Bu dönem için gelir kaydı zaten oluşturuldu.");return;}
    const payout=InvestmentEngine.deposit(d).periods[0].net*v8Fx(asset);
    if(!(payout>0)||!Number.isFinite(payout)){v6Toast("Faiz veya TL karşılığı doğrulanamadı.");return;}
    if(asset.currency!=="TRY"){v6Toast("Döviz faizini gerçek ödeme kuru ile manuel kaydet.");return;}
    const paidDate=new Date(when(d.start)+d.days*DAY).toISOString().slice(0,10);
    if(!confirm(money(payout)+" tutarındaki faizin ödendiğini onaylıyor musun?"))return;
    state.transactions.push({id,type:"income",amount:Math.round(payout*100)/100,category:"Faiz / Getiri",payment:"Diğer",description:asset.name+" · Vade faizi",date:paidDate,updatedAt:new Date().toISOString()});
-   save();v5Refresh();v6Toast("Faiz kaydedildi.");
+   asset.postedDepositInterest=[...new Set([...(asset.postedDepositInterest||[]),id])];
+   save();v8Save(false);v5Refresh();v6Toast("Faiz kaydedildi.");
   };
  }
  const displayName=a=>CategoryCatalog.records().find(r=>r.kind==="asset"&&r.id===a.categoryId)?.name||v8TypeName(a.type);
  const displayColor=(a,fallback)=>CategoryCatalog.records().find(r=>r.kind==="asset"&&r.id===a.categoryId)?CategoryCatalog.color(CategoryCatalog.records().find(r=>r.id===a.categoryId).color):fallback;
  function priceStatus(asset){
-  if(asset.type==="deposit")return "Hesaplanan · tahmini faiz";
+  if(asset.type==="deposit")return asset.deposit&&estimate(asset.deposit,today()).unavailable?"Kayıtlı anapara · Faiz kapsam dışı":"Hesaplanan · tahmini faiz";
   if(asset.valuationMode==="manual"||!asset.symbol)return "Manuel"+(asset.valuationDate?" · "+asset.valuationDate:"");
   const fetched=asset.marketUpdatedAt, old=!fetched||Date.now()-Date.parse(fetched)>2*DAY;
   return [asset.marketSource||"Piyasa", asset.marketPriceDate?"Fiyat "+asset.marketPriceDate:"Fiyat zamanı belirsiz",
