@@ -198,3 +198,34 @@ test("account-bound local records stay locked without matching session",async({p
  await expect(page.locator("#authPrivacyDetails")).toHaveJSProperty("open",true);
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem("butcem_account:test-owner:butcem_v1")).monthlyBudget)).toBe(1234);
 });
+
+test("Backtest and Alternative Universe share exact values and accessible axes",async({page})=>{
+ await page.goto("./");
+ await page.evaluate(()=>{
+  v8.btRows=[{symbol:"GRAM",weight:100}];
+  v8.compare=[{name:"Gram Altın",symbol:"GRAM"},{name:"Dolar",symbol:"USD"}];
+  v8Prices={GRAM:[["2025-01-31",100],["2025-02-03",110],["2025-02-04",121]],
+   USD:[["2025-01-31",20],["2025-02-03",22],["2025-02-04",23]]};
+  const prefs=v5GetPrefs();prefs.modules.push("compare");v5SetPrefs(prefs);v86Apply();v5Show("assets");v8OpenTab("backtest");
+ });
+ await page.locator("#v8BtStart").fill("2025-01-31");
+ await page.locator("#v8BtEnd").fill("2025-02-04");
+ await page.locator("#v8BtContribution").fill("10000");
+ await page.locator("#v8BtFrequency").selectOption("monthly");
+ await page.locator("#investmentManualTry").check();
+ await page.locator("#v8RunBacktest").click();
+ await expect(page.locator("#v8BtStats")).toContainText("132.000,00");
+ const plot=page.locator("#v8BtChart svg");
+ await plot.focus();await plot.press("Home");
+ await expect(page.locator("#v8BtChart [data-axis=date]")).toHaveText("31/01/2025");
+ await expect(page.locator("#v8BtChart [data-axis=value]")).toHaveText("100.000 TL");
+ await expect(page.locator("#v8BtChart [data-crosshair]")).toHaveCount(2);
+ await plot.press("End");
+ await expect(page.locator("#v8BtChart .investment-tooltip")).toContainText("Anapara 110.000 TL");
+ await page.locator('[data-v8tab="compare"]').click();
+ await page.locator("#v8RunCompare").click();
+ await expect(page.locator("#v8CompareTable tbody tr").first()).toContainText("132.000,00");
+ await expect(page.locator("#v8CompareChart .investment-tooltip")).toContainText("Dolar");
+ await page.locator("#v8CompareChart").getByRole("button",{name:"Dolar · eksen"}).click();
+ await expect(page.locator("#v8CompareChart [data-axis=value]")).toHaveText("125.454,55 TL");
+});

@@ -1,6 +1,6 @@
 const SCOPE = self.registration.scope;
 const CACHE = "butcem-shell:" + SCOPE + ":8.7.4";
-const INDEX = new URL("index.html", SCOPE).href;
+const INDEX = new URL("index.html", "investment.css?v=1", "investment-engine.js?v=1", "investment-data.js?v=1", "investment-chart.js?v=1", SCOPE).href;
 const ASSETS = [
  "index.html", "manifest.json", "icon.svg", "design.css?v=8.7.4", "vendor/supabase-2.119.2.js",
  "supabase-config.js?v=8.2", "app.js?v=8.7.4",

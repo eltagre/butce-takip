@@ -309,7 +309,7 @@ body[data-view="budget"] .v6-budget-only{display:block}
 @media(max-width:700px){.v83-grid{grid-template-columns:1fr 1fr}.v83-custom{grid-template-columns:1fr 1fr}.v83-custom button{grid-column:1/-1}.v83-table th:nth-child(3),.v83-table td:nth-child(3){display:none}}
 
 </style>
-<style>body.v865-account-locked > :not(#authDialog):not(script):not(style){visibility:hidden!important}body.v865-account-locked #authDialog{visibility:visible!important}body.v865-account-locked #authDialog::backdrop{background:#18202b}body.v865-account-locked #authDialog::before{content:"Yerel kayıtlar bağlı hesaba özeldir. Kayıtları görüntülemek için kayıtların sahibi olan hesapla giriş yapın. Başka hesap için ayrı tarayıcı profili kullanın.";display:block;padding:12px;margin-bottom:12px;border:1px solid currentColor;border-radius:8px}</style><style>.v7-card[hidden]{display:none!important}</style><style>body.v870-session-pending{visibility:hidden!important}</style><script>try{if(localStorage.getItem("butcem_local_owner_v1"))document.documentElement.classList.add("v870-check-session")}catch(e){}</script><link rel="stylesheet" href="design.css?v=8.7.4"></head>
+<style>body.v865-account-locked > :not(#authDialog):not(script):not(style){visibility:hidden!important}body.v865-account-locked #authDialog{visibility:visible!important}body.v865-account-locked #authDialog::backdrop{background:#18202b}body.v865-account-locked #authDialog::before{content:"Yerel kayıtlar bağlı hesaba özeldir. Kayıtları görüntülemek için kayıtların sahibi olan hesapla giriş yapın. Başka hesap için ayrı tarayıcı profili kullanın.";display:block;padding:12px;margin-bottom:12px;border:1px solid currentColor;border-radius:8px}</style><style>.v7-card[hidden]{display:none!important}</style><style>body.v870-session-pending{visibility:hidden!important}</style><script>try{if(localStorage.getItem("butcem_local_owner_v1"))document.documentElement.classList.add("v870-check-session")}catch(e){}</script><link rel="stylesheet" href="design.css?v=8.7.4"><link rel="stylesheet" href="investment.css?v=1"></head>
 <body><svg class="app-icons" width="0" height="0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
  <symbol id="icon-brand" viewBox="0 0 24 24"><path d="M5 18V6h6a3 3 0 0 1 0 6H5m6 0h3a3 3 0 0 1 0 6H5m13-12h1m0-1v2"/></symbol>
  <symbol id="icon-grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></symbol>
@@ -626,6 +626,11 @@ body[data-view="budget"] .v6-budget-only{display:block}
     <div><div class="v8-import"><strong>Otomatik geçmiş veri</strong><br>Sembolü yazıp backtest çalıştırman yeterli. Bütçem geçmiş günlük fiyatları API üzerinden çeker ve cihazda cache'ler.<div id="v81HistoryStatus" class="v81-status" style="margin-top:7px"></div><details style="margin-top:10px"><summary style="cursor:pointer">Gelişmiş: manuel CSV</summary><div style="margin-top:8px"><strong>Fiyat geçmişi yükle</strong><br>CSV formatı: <code>date,symbol,close</code><br>Örnek: <code>2025-01-02,QQQ,521.31</code><br>Aynı dosyada birden fazla sembol olabilir.<div class="actions" style="justify-content:flex-start"><label class="ghost" style="cursor:pointer;padding:9px 11px;border-radius:11px">CSV yükle<input id="v8PriceCsv" type="file" accept=".csv,text/csv" hidden></label><button id="v8ClearPrices" class="ghost" type="button">Veriyi temizle</button></div><div id="v8PriceInfo" class="v8-hint"></div></div></details></div></div>
     <div class="v8-formgrid"><div><label>Başlangıç</label><input id="v8BtStart" type="date"></div><div><label>Bitiş</label><input id="v8BtEnd" type="date"></div><div><label>Başlangıç sermayesi</label><input id="v8BtCapital" type="number" min="1" step="100" value="100000"></div><div><label>Periyodik ekleme</label><input id="v8BtContribution" type="number" min="0" step="100" value="0"></div><div><label>Ekleme sıklığı</label><select id="v8BtFrequency"><option value="none">Yok</option><option value="monthly">Aylık</option></select></div><div><label>Rebalance</label><select id="v8BtRebalance"><option value="none">Yok</option><option value="monthly">Aylık</option><option value="yearly">Yıllık</option></select></div></div>
    </div>
+   <div id="v8SharedAssumptions" class="v8-formgrid">
+    <label>Alım ve dengeleme komisyonu (%)<input id="investmentFee" type="number" min="0" max="99" step=".01" value="0"></label>
+    <label>Gerçek fiyat tarihleri arasındaki TÜFE farkı (%)<input id="investmentInflation" type="number" min="-99.99" step=".01" placeholder="İsteğe bağlı"></label>
+    <label><input id="investmentManualTry" type="checkbox" style="width:auto"> Yüklü tarihsel fiyatların TL olduğunu doğruluyorum</label>
+   </div><p class="small">Katkı ayın ilk ortak kapanışında girer. Sağlayıcı kapanış serisi kullanılır, temettü ayrıca eklenmez. Son değer çıkış komisyonu içermez. Gram için GRAM veya GRAMGUMUS, borsa için THYAO@XIST gibi sembol gir.</p>
    <div style="margin-top:12px"><div class="v8-cardhead"><strong>Backtest portföyü</strong><button id="v8AddBtRow" class="ghost v6-compactbtn" type="button">+ Sembol</button></div><div id="v8BtRows" class="v8-hypo"></div></div>
    <div class="actions"><button id="v8RunBacktest" class="primary" type="button">Backtest çalıştır</button></div>
   </div>
@@ -634,7 +639,7 @@ body[data-view="budget"] .v6-budget-only{display:block}
 
  <div id="v8ComparePanel" class="v8-panel">
   <div class="v8-card"><div class="v8-cardhead"><strong>Alternatif evrenler</strong><button id="v8AddCompare" class="ghost v6-compactbtn" type="button">+ Senaryo</button></div><div class="v8-warning">Aynı tarih aralığı ve aynı nakit akışlarıyla “hepsi QQQ olsaydı?”, “hepsi altın olsaydı?” gibi senaryoları karşılaştır. Backtest fiyat verisi burada da kullanılır.</div><div id="v8CompareRows" class="v8-benchmark-list" style="margin-top:12px"></div><div class="actions"><button id="v8RunCompare" class="primary" type="button">Karşılaştır</button></div></div>
-  <div class="v8-card"><div class="v8-cardhead"><strong>Karşılaştırma sonucu</strong><span class="v7-chip">Aynı başlangıç / nakit akışı</span></div><div id="v8CompareTable" class="v8-tablewrap"></div></div>
+  <div class="v8-card"><div class="v8-cardhead"><strong>Karşılaştırma sonucu</strong><span class="v7-chip">Aynı başlangıç / nakit akışı</span></div><button id="investmentCompareSettings" type="button" class="ghost">Ortak backtest ayarları</button><div id="v8CompareTable" class="v8-tablewrap"></div><div id="v8CompareChart"></div></div>
  </div>
 </section>
 
@@ -695,7 +700,7 @@ body[data-view="budget"] .v6-budget-only{display:block}
 <script src="vendor/supabase-2.119.2.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"></script>
 <script src="supabase-config.js?v=8.2"></script>
 
-<datalist id="stmtCategoryChoices"><option value="Hesaplar Arası Transfer"></option></datalist><script src="app.js?v=8.7.4"></script>
+<datalist id="stmtCategoryChoices"><option value="Hesaplar Arası Transfer"></option></datalist><script src="investment-engine.js?v=1"></script><script src="investment-data.js?v=1"></script><script src="investment-chart.js?v=1"></script><script src="app.js?v=8.7.4"></script>
 <script src="statements.js?v=8.6.1"></script>
 <dialog id="receiptDialog" class="receipt-dialog" aria-labelledby="receiptTitle">
  <header class="receipt-head"><div><h2 id="receiptTitle">Fiş tarayıcı</h2><p>Fotoğrafı tara, ürünleri ve indirimleri doğrula.</p></div><button type="button" id="receiptClose" class="ghost icon-action" aria-label="Kapat"><svg aria-hidden="true"><use href="#icon-close"/></svg></button></header>

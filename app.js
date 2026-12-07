@@ -640,7 +640,7 @@ async function v81RefreshAll(force=false){
  }finally{if(btn)btn.disabled=false}
 }
 async function v81Search(q){q=q.trim();if(q.length<2)return [];const out=await v81Market("search",{symbol:q},V81_SEARCH_TTL);return out?.data?.data||out?.data||[]}
-function v81RenderSearch(items){const box=$("#v81SearchResults");if(!box)return;if(!items.length){box.style.display="none";return}box.innerHTML=items.slice(0,8).map((x,i)=>`<div class="v81-result" data-v81pick="${i}"><strong>${v51Esc(x.instrument_name||x.name||x.symbol||"")}</strong><span>${v51Esc(x.symbol||"")} · ${v51Esc(x.exchange||"")} · ${v51Esc(x.instrument_type||x.type||"")}</span></div>`).join("");box.style.display="block";box.querySelectorAll("[data-v81pick]").forEach(el=>el.onclick=async()=>{const x=items[+el.dataset.v81pick];v81PickedMarket={exchange:x.exchange||"",mic_code:x.mic_code||"",currency:x.currency||""};$("#v8AssetName").value=x.instrument_name||x.name||x.symbol||"";$("#v8AssetSymbol").value=(x.symbol||"").toUpperCase();$("#v8AssetCurrency").value=(x.currency==="TRY"?"TRY":"USD");const typ=String(x.instrument_type||x.type||"").toLowerCase();$("#v8AssetType").value=typ.includes("etf")?"etf":typ.includes("crypto")?"crypto":"stock";box.style.display="none";$("#v81AssetQuoteStatus").textContent="Fiyat alınıyor…";try{const q=await v81Market("quote",{symbol:$("#v8AssetSymbol").value},0),d=q.data||{};$("#v8AssetPrice").value=Number(d.close||d.price||0)||"";$("#v8AssetPrev").value=Number(d.previous_close||0)||"";$("#v81AssetQuoteStatus").textContent=`${d.exchange||""} · ${d.currency||"USD"} · fiyat otomatik alındı`}catch(e){$("#v81AssetQuoteStatus").textContent="Otomatik fiyat alınamadı; manuel girebilirsin."}})}
+function v81RenderSearch(items){const box=$("#v81SearchResults");if(!box)return;if(!items.length){box.style.display="none";return}box.innerHTML=items.slice(0,8).map((x,i)=>`<div class="v81-result" data-v81pick="${i}"><strong>${v51Esc(x.instrument_name||x.name||x.symbol||"")}</strong><span>${v51Esc(x.symbol||"")} · ${v51Esc(x.exchange||"")} · ${v51Esc(x.instrument_type||x.type||"")}</span></div>`).join("");box.style.display="block";box.querySelectorAll("[data-v81pick]").forEach(el=>el.onclick=async()=>{const x=items[+el.dataset.v81pick];v81PickedMarket={exchange:x.exchange||"",mic_code:x.mic_code||"",currency:x.currency||""};$("#v8AssetName").value=x.instrument_name||x.name||x.symbol||"";$("#v8AssetSymbol").value=(x.symbol||"").toUpperCase();$("#v8AssetCurrency").value=(x.currency==="TRY"?"TRY":"USD");const typ=String(x.instrument_type||x.type||"").toLowerCase();$("#v8AssetType").value=typ.includes("etf")?"etf":typ.includes("crypto")?"crypto":"stock";box.style.display="none";$("#v81AssetQuoteStatus").textContent="Fiyat alınıyor…";try{const q=await v81Market("quote",{symbol:$("#v8AssetSymbol").value,...(x.mic_code?{mic_code:x.mic_code}:{}),...(x.exchange?{exchange:x.exchange}:{})},0),d=q.data||{};$("#v8AssetPrice").value=Number(d.close||d.price||0)||"";$("#v8AssetPrev").value=Number(d.previous_close||0)||"";$("#v81AssetQuoteStatus").textContent=`${d.exchange||""} · ${d.currency||"USD"} · fiyat otomatik alındı`}catch(e){$("#v81AssetQuoteStatus").textContent="Otomatik fiyat alınamadı; manuel girebilirsin."}})}
 async function v81EnsureHistory(symbol,start,end){
  symbol=String(symbol||"").toUpperCase();if(!symbol)throw new Error("Sembol boş");
  const existing=v8Prices[symbol]||[];if(existing.length&&(!start||existing[0][0]<=start)&&(!end||existing.at(-1)[0]>=end))return existing;
@@ -698,28 +698,50 @@ function v8ParseCsv(text){
 function v8PriceInfo(){const syms=Object.keys(v8Prices),n=syms.reduce((s,k)=>s+v8Prices[k].length,0);if($("#v8PriceInfo"))$("#v8PriceInfo").textContent=syms.length?`${syms.length} sembol · ${n} fiyat noktası · ${syms.join(", ")}`:"Henüz fiyat geçmişi yok."}
 function v8Series(symbol,start,end){return (v8Prices[String(symbol).toUpperCase()]||[]).filter(x=>(!start||x[0]>=start)&&(!end||x[0]<=end))}
 function v8MonthlyKey(d){return d.slice(0,7)}
-function v8Backtest(rows,start,end,capital,contrib,frequency,rebalance){
- rows=rows.filter(r=>r.symbol&&r.weight>0);const ws=rows.reduce((s,r)=>s+Number(r.weight),0);if(!rows.length||!ws)throw new Error("Portföy ağırlığı yok");
- const maps={},datesSet=new Set();for(const r of rows){const ser=v8Series(r.symbol,start,end);if(ser.length<2)throw new Error(`${r.symbol} için yeterli fiyat yok`);maps[r.symbol]=Object.fromEntries(ser);ser.forEach(x=>datesSet.add(x[0]))}
- const dates=[...datesSet].sort();const common=dates.filter(d=>rows.every(r=>maps[r.symbol][d]));if(common.length<2)throw new Error("Sembollerin ortak tarihleri yetersiz");
- let cash=0,shares={};rows.forEach(r=>shares[r.symbol]=capital*(r.weight/ws)/maps[r.symbol][common[0]]);
- let invested=capital,lastMonth=v8MonthlyKey(common[0]),lastYear=common[0].slice(0,4),curve=[];
- for(let i=0;i<common.length;i++){const d=common[i],month=v8MonthlyKey(d),year=d.slice(0,4);let value=Object.entries(shares).reduce((s,[sym,q])=>s+q*maps[sym][d],cash);
-   if(i>0&&frequency==="monthly"&&month!==lastMonth&&contrib>0){rows.forEach(r=>shares[r.symbol]+=contrib*(r.weight/ws)/maps[r.symbol][d]);invested+=contrib;value+=contrib}
-   const doRebal=i>0&&((rebalance==="monthly"&&month!==lastMonth)||(rebalance==="yearly"&&year!==lastYear));if(doRebal){value=Object.entries(shares).reduce((s,[sym,q])=>s+q*maps[sym][d],0);rows.forEach(r=>shares[r.symbol]=value*(r.weight/ws)/maps[r.symbol][d])}
-   value=Object.entries(shares).reduce((s,[sym,q])=>s+q*maps[sym][d],cash);curve.push([d,value]);lastMonth=month;lastYear=year;
- }
- const final=curve.at(-1)[1],years=Math.max(1/365,(new Date(curve.at(-1)[0])-new Date(curve[0][0]))/31557600000),cagr=Math.pow(final/capital,1/years)-1;
- let peak=curve[0][1],mdd=0;const rets=[];for(let i=1;i<curve.length;i++){peak=Math.max(peak,curve[i][1]);mdd=Math.min(mdd,curve[i][1]/peak-1);rets.push(curve[i][1]/curve[i-1][1]-1)}
- const mean=rets.reduce((s,x)=>s+x,0)/Math.max(1,rets.length),sd=Math.sqrt(rets.reduce((s,x)=>s+(x-mean)**2,0)/Math.max(1,rets.length-1)),vol=sd*Math.sqrt(252),sharpe=vol?mean*252/vol:0;
- return {curve,final,invested,totalReturn:final/invested-1,cagr,mdd,vol,sharpe,start:curve[0][0],end:curve.at(-1)[0]};
+function v8Backtest(rows,start,end,capital,contrib,frequency,rebalance,options={}){
+ return InvestmentEngine.run({rows,start,end,capital,contribution:contrib,frequency,rebalance,history:v8Prices,...options});
 }
 function v8DrawChart(result){
- const box=$("#v8BtChart");if(!result){box.innerHTML='<div class="v8-chart-empty">Sonuç yok.</div>';return}
- const pts=result.curve,vals=pts.map(x=>x[1]),min=Math.min(...vals),max=Math.max(...vals),w=800,h=220,p=18,den=max-min||1,path=pts.map((x,i)=>`${i?"L":"M"} ${p+i/(pts.length-1)*(w-2*p)} ${h-p-(x[1]-min)/den*(h-2*p)}`).join(" ");
- box.innerHTML=`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-label="Backtest eğrisi"><path d="${path}" fill="none" stroke="currentColor" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>`;
+ InvestmentChart.render($("#v8BtChart"),result?[{name:"Backtest portföyü",result}]:[]);
 }
-function v8ShowBacktest(r){v8LastBacktest=r;$("#v8BtRange").textContent=`${r.start} → ${r.end}`;$("#v8BtStats").innerHTML=`<div class="v8-stat"><span>Son değer</span><strong>${money(r.final)}</strong></div><div class="v8-stat"><span>Toplam getiri</span><strong class="${r.totalReturn>=0?"good":"bad"}">${(r.totalReturn*100).toFixed(1)}%</strong></div><div class="v8-stat"><span>CAGR</span><strong>${(r.cagr*100).toFixed(1)}%</strong></div><div class="v8-stat"><span>Max drawdown</span><strong class="bad">${(r.mdd*100).toFixed(1)}%</strong></div><div class="v8-stat"><span>Volatilite</span><strong>${(r.vol*100).toFixed(1)}%</strong></div><div class="v8-stat"><span>Sharpe*</span><strong>${r.sharpe.toFixed(2)}</strong></div><div class="v8-stat"><span>Yatırılan</span><strong>${money(r.invested)}</strong></div><div class="v8-stat"><span>Net fark</span><strong>${money(r.final-r.invested)}</strong></div>`;v8DrawChart(r)}
+function v8ShowBacktest(r){
+ v8LastBacktest=r;$("#v8BtRange").textContent=r.start+" → "+r.end;
+ $("#v8BtStats").innerHTML=[["Son değer",money(r.final)],["Yatırılan",money(r.invested)],["Net kazanç",money(r.final-r.invested)],
+ ["Anaparaya göre",investmentPercent(r.totalReturn)],["Zaman ağırlıklı",investmentPercent(r.twr)],
+ ["Yıllıklandırılmış ZAG",investmentPercent(r.cagr)],["ZAG azami düşüşü",investmentPercent(r.mdd)],
+ ["Komisyon",money(r.fees)],["Reel ZAG",investmentPercent(r.real)]].map(([label,value])=>
+ '<div class="v8-stat"><span>'+label+'</span><strong>'+value+'</strong></div>').join("");
+ v8DrawChart(r);
+}
+const investmentPercent=n=>Number.isFinite(n)?new Intl.NumberFormat("tr-TR",{style:"percent",maximumFractionDigits:2}).format(n):"—";
+function v8InvestmentOptions(){
+ const value=id=>$("#"+id).value;
+ return {start:value("v8BtStart"),end:value("v8BtEnd"),capital:Number(value("v8BtCapital")),
+  contribution:Number(value("v8BtContribution")),frequency:value("v8BtFrequency"),rebalance:value("v8BtRebalance"),
+  fee:Number(value("investmentFee"))/100,inflation:value("investmentInflation")===""?null:Number(value("investmentInflation"))/100,
+  allowLegacy:$("#investmentManualTry").checked};
+}
+async function v8InvestmentRun(rows,options){
+ const symbols=rows.filter(row=>Number(row.weight)>0).map(row=>row.symbol);
+ const history=await InvestmentData.prepare(symbols,options.start,options.end,{manual:v8Prices,allowLegacy:options.allowLegacy});
+ const r=InvestmentEngine.run({...options,rows,history});
+ // Manually entered inflation must describe the actual interval printed next to the result.
+ return r;
+}
+async function v8RunInvestmentComparison(){
+ const options=v8InvestmentOptions();
+ const rows=[];
+ for(const item of v8.compare){
+  try{rows.push({name:item.name||item.symbol,result:await v8InvestmentRun([{symbol:item.symbol,weight:100}],options)});}
+  catch(error){rows.push({name:item.name||item.symbol,error:error.message});}
+ }
+ $("#v8CompareTable").innerHTML='<table class="v8-table"><thead><tr><th>Senaryo</th><th>Fiyat tarihleri</th><th>Son değer</th><th>Anaparaya göre</th><th>Zaman ağırlıklı</th><th>Reel ZAG</th><th>Azami düşüş</th></tr></thead><tbody>'+
+ rows.map(x=>x.error?'<tr><td>'+v51Esc(x.name)+'</td><td colspan="6">'+v51Esc(x.error)+'</td></tr>':
+ '<tr><td>'+v51Esc(x.name)+'</td><td>'+x.result.start+' – '+x.result.end+'</td><td>'+money(x.result.final)+'</td><td>'+
+ investmentPercent(x.result.totalReturn)+'</td><td>'+investmentPercent(x.result.twr)+'</td><td>'+investmentPercent(x.result.real)+'</td><td>'+
+ investmentPercent(x.result.mdd)+'</td></tr>').join("")+'</tbody></table>';
+ InvestmentChart.render($("#v8CompareChart"),rows.filter(x=>x.result));
+}
 
 // ===== V7 Personal Finance data =====
 // V7 yapılandırma verileri ayrı tutulur; mevcut butcem_v1 işlem verisini ve Supabase şemasını bozmaz.
@@ -1092,9 +1114,18 @@ function v5Init(){
  $("#v8PriceCsv").onchange=async e=>{const f=e.target.files?.[0];if(!f)return;try{const parsed=v8ParseCsv(await f.text());v8Prices={...v8Prices,...parsed};localStorage.setItem(V8_PRICE_KEY,JSON.stringify(v8Prices));v8PriceInfo();v6Toast("Fiyat geçmişi yüklendi")}catch(err){alert("CSV okunamadı. date,symbol,close başlıklarını kontrol et.")}finally{e.target.value=""}};
  $("#v8ClearPrices").onclick=()=>{if(confirm("Yüklenen backtest fiyat geçmişi silinsin mi?")){v8Prices={};localStorage.removeItem(V8_PRICE_KEY);v8PriceInfo();v8DrawChart(null)}};
  $("#v8AddBtRow").onclick=()=>{v8.btRows.push({symbol:"",weight:0});v8Save(false)};
- $("#v8RunBacktest").onclick=async()=>{try{const start=$("#v8BtStart").value,end=$("#v8BtEnd").value;await v81PrepareHistories(v8.btRows.map(x=>x.symbol),start,end);const r=v8Backtest(v8.btRows,start,end,Math.max(1,Number($("#v8BtCapital").value)||100000),Math.max(0,Number($("#v8BtContribution").value)||0),$("#v8BtFrequency").value,$("#v8BtRebalance").value);v8ShowBacktest(r)}catch(err){alert(err.message||"Backtest çalıştırılamadı.")}};
+ $("#v8RunBacktest").onclick=async()=>{
+  const button=$("#v8RunBacktest"),status=$("#v81HistoryStatus");button.disabled=true;status.textContent="Tarihli fiyatlar hazırlanıyor…";
+  try{v8ShowBacktest(await v8InvestmentRun(v8.btRows,v8InvestmentOptions()));status.textContent="Tarihli fiyatlarla hesaplandı.";}
+  catch(error){status.textContent=error.message;$("#v8BtStats").replaceChildren();v8DrawChart(null);}
+  finally{button.disabled=false;}
+ };
  $("#v8AddCompare").onclick=()=>{v8.compare.push({name:"Yeni senaryo",symbol:""});v8Save(false)};
- $("#v8RunCompare").onclick=async()=>{const start=$("#v8BtStart").value,end=$("#v8BtEnd").value;try{await v81PrepareHistories(v8.compare.map(x=>x.symbol),start,end)}catch(e){alert(e.message);return}const capital=Math.max(1,Number($("#v8BtCapital").value)||100000),contrib=Math.max(0,Number($("#v8BtContribution").value)||0),freq=$("#v8BtFrequency").value;const rows=[];for(const c of v8.compare){try{const r=v8Backtest([{symbol:c.symbol,weight:100}],start,end,capital,contrib,freq,"none");rows.push({name:c.name,symbol:c.symbol,r})}catch(err){rows.push({name:c.name,symbol:c.symbol,error:err.message})}}$("#v8CompareTable").innerHTML=`<table class="v8-table"><thead><tr><th>Senaryo</th><th>Son değer</th><th>Getiri</th><th>CAGR</th><th>Max DD</th></tr></thead><tbody>${rows.map(x=>x.error?`<tr><td>${v51Esc(x.name)} (${v51Esc(x.symbol)})</td><td colspan="4">${v51Esc(x.error)}</td></tr>`:`<tr><td>${v51Esc(x.name)} (${v51Esc(x.symbol)})</td><td>${money(x.r.final)}</td><td>${(x.r.totalReturn*100).toFixed(1)}%</td><td>${(x.r.cagr*100).toFixed(1)}%</td><td>${(x.r.mdd*100).toFixed(1)}%</td></tr>`).join("")}</tbody></table>`};
+ $("#v8RunCompare").onclick=async()=>{
+  const button=$("#v8RunCompare");button.disabled=true;
+  try{await v8RunInvestmentComparison();}finally{button.disabled=false;}
+ };
+ $("#investmentCompareSettings").onclick=()=>{v8OpenTab("backtest");$("#v8BtStart").focus();};
  if($("#v8Backup"))$("#v8Backup").onclick=()=>download(`butcem-v8-${today()}.json`,JSON.stringify({app:"Bütçem",version:8,exportedAt:new Date().toISOString(),wealth:v8,prices:v8Prices},null,2),"application/json");
  if($("#v8Restore"))$("#v8Restore").onchange=async e=>{const f=e.target.files?.[0];if(!f)return;try{const x=JSON.parse(await f.text()),data=x.wealth||x;if(!data||!Array.isArray(data.assets))throw new Error();if(!confirm("V8 yatırım verisi bu yedekle değiştirilsin mi?"))return;v8={...v8Defaults(),...data};v8Prices=x.prices||v8Prices;localStorage.setItem(V8_PRICE_KEY,JSON.stringify(v8Prices));v8Save()}catch(err){alert("V8 yedeği okunamadı.")}finally{e.target.value=""}};
  v8Render();
