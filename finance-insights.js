@@ -4,7 +4,7 @@ const FinanceInsights = (() => {
  const {el,field,tool,metrics,pct,money,chart}=FinanceUI;
  const assets=()=>{const priced=FinanceUI.currentPortfolioValue()!==null;return v8.assets.map(a=>({
   value:priced?v8AssetValueTry(a):null,type:v8TypeName(a.type),currency:a.currency||"TRY",
-  liquidity:["cash","stock","fund","etf","gold","crypto","fx"].includes(a.type)?"Piyasada işlem gören / nakit":
+  liquidity:a.type==="deposit"?"Vadeye bağlı":a.liquidity==="liquid"?"Likit":a.liquidity==="illiquid"?"Likit olmayan":["cash","stock","fund","etf","gold","crypto","fx"].includes(a.type)?"Piyasada işlem gören / nakit":
    ["realestate","vehicle"].includes(a.type)?"Likit olmayan":"Sınıflandırılmadı"
  }));};
  const completeMonths=()=>[-3,-2,-1].map(offset=>shift(currentMonth(),offset));

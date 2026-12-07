@@ -2,7 +2,7 @@
 
 const syncCollections = new Map([
  ["accounts","id"], ["transfers","id"], ["recurring","id"], ["goals","id"],
- ["assets","id"], ["snapshots","date"]
+ ["assets","id"], ["valuationHistory","id"], ["snapshots","date"]
 ]);
 
 function sameSyncValue(a, b) {

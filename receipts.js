@@ -38,7 +38,7 @@ function draw(){
    cell.dataset.label=label;cell.append(...children);row.append(cell);
   };
   const category=control("text","Kategori",product.category,v=>product.category=v);
-  category.setAttribute("list","stmtCategoryChoices");
+  category.setAttribute("list","customCategories-expense");
   const identity=control("text","Karşılaştırma adı",product.catalogName||"",v=>product.catalogName=v);
   identity.setAttribute("list","receiptKnownProducts");
   identity.placeholder="Karşılaştırma adı (isteğe bağlı)";
@@ -183,6 +183,7 @@ q("receiptFile").onchange=async()=>{
  }catch{status("Fotoğraf açılamadı. Başka bir görsel seç veya metni gir.");}
 };
 function openReceipt(){
+ CategoryCatalog.fillLists();
  if(!archiveAllowed())return;
  owner=currentUser?.id;fileVersion++;ocrConfidence=null;
  const knownNames=new Set(FinanceRecords.list("receipt").flatMap(r=>r.value.lines.map(line=>line.catalogName||line.name)));
@@ -218,7 +219,7 @@ q("receiptScan").onclick=async()=>{
  if(!allowed()||busy||!source)return;
  if(selecting){status("Dört köşeyi seç veya köşe düzeltmesini kaldır.");return;}
  busy=true;
- const controls=["receiptScan","receiptClose","receiptParse","receiptRotate","receiptPerspective","receiptResetCorners","receiptFile","receiptMode"];
+ const controls=["receiptScan","receiptClose","receiptParse","receiptRotate","receiptPerspective","receiptResetCorners","receiptFile","receiptMode","receiptOrient"];
  for(const id of controls)q(id).disabled=true;
  check();
  let worker;
@@ -230,7 +231,20 @@ q("receiptScan").onclick=async()=>{
    if(allowed()&&data.status==="recognizing text")status("Fiş okunuyor · %"+Math.round(data.progress*100));
   }});
   await worker.setParameters({tessedit_pageseg_mode:Tesseract.PSM.SINGLE_BLOCK,preserve_interword_spaces:"1"});
-  const result=await worker.recognize(image);
+  let result=await worker.recognize(image);
+  const orientationScore=reply=>{
+   const parsed=parseReceipt(reply.data.text),summary=receiptSummary(parsed.products,parsed.discounts,parsed.total);
+   return (summary.valid?150:0)+(parsed.total!==null?25:0)+(parsed.date?10:0)+
+    Math.min(20,parsed.products.length)+(Number(reply.data.confidence)||0);
+  };
+  if(q("receiptOrient").checked&&allowed()&&orientationScore(result)<220){
+   for(const turn of [2,1,3]){
+    if(!allowed())return;
+    const candidate=await worker.recognize(rotateReceipt(image,turn));
+    if(orientationScore(candidate)>orientationScore(result))result=candidate;
+    if(orientationScore(result)>=220)break;
+   }
+  }
   if(!allowed())return;
   ocrConfidence=Number.isFinite(result.data.confidence)?result.data.confidence:null;
   q("receiptText").value=result.data.text;applyText();

@@ -23,7 +23,7 @@ function openFinanceReport(){
   const snapshots=v8.snapshots.filter(s=>s.date.startsWith(month)).sort((a,b)=>a.date.localeCompare(b.date));
   const wealth=FinanceAnalysis.wealth(snapshots);
   const snapshot=snapshots.at(-1);
-  const allocation=FinanceAnalysis.distribution((snapshot?.breakdown||[]).map(a=>({type:v8TypeName(a.type),value:a.valueTry})));
+  const allocation=FinanceAnalysis.distribution((snapshot?.breakdown||[]).map(a=>({type:(a.categoryId&&CategoryCatalog.records().find(row=>row.id===a.categoryId)?.name)||a.categoryLabel||v8TypeName(a.type),value:a.valueTry})));
   const health=FinanceRecords.list("health").find(row=>row.id==="health:"+month)?.value;
   const add=(key,rows,empty)=>{
    if(!values[key])return;

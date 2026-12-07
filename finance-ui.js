@@ -160,7 +160,7 @@ const FinanceUI = (() => {
   if(!v8.assets.length)return null;
   const requiresFx=v8.assets.some(a=>a.currency==="USD");
   if(requiresFx&&(!(v8.rates.usdtry>0)||!v8.market?.fxUpdatedAt||!(Math.abs(Date.now()-Date.parse(v8.market.fxUpdatedAt))<=7*86400000)))return null;
-  if(v8.assets.some(a=>!(a.qty>0&&a.price>0)||!["USD","TRY"].includes(a.currency||"TRY")||a.marketUpdatedAt&&!(Math.abs(Date.now()-Date.parse(a.marketUpdatedAt))<=7*86400000)))return null;
+  if(v8.assets.some(a=>!(a.qty>0&&a.price>0)||!(["USD","TRY"].includes(a.currency||"TRY")||a.currency==="EUR"&&Number(a.eurRate)>0)||a.marketUpdatedAt&&!(Math.abs(Date.now()-Date.parse(a.marketUpdatedAt))<=7*86400000)))return null;
   return v8TotalTry();
  }
  return {el,field,metrics,tool,chart,pct,money,number,simulation,currentPortfolioValue,dateAfter};
