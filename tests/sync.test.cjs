@@ -34,6 +34,13 @@ test("migration blocks out-of-order writes and resurrection across isolated user
    create table butcem_finance_state(user_id uuid primary key, payload jsonb, updated_at timestamptz);
    create table butcem_wealth_state(like butcem_finance_state including all);
    create table butcem_intelligence_state(like butcem_finance_state including all);
+   create table butcem_market_cache(cache_key text primary key);
+   create table butcem_market_rate_limits(scope text primary key);
+   alter table butcem_market_cache enable row level security;
+   alter table butcem_market_rate_limits enable row level security;
+   grant truncate, references, trigger, maintain on butcem_finance_state to authenticated;
+   grant truncate on butcem_market_cache to public;
+   alter default privileges for role postgres in schema public grant truncate on tables to anon, authenticated;
    create policy broad_transactions on butcem_transactions for all to authenticated using (true) with check (true);
    alter table butcem_transactions enable row level security;
    alter table butcem_settings enable row level security;
@@ -43,11 +50,25 @@ test("migration blocks out-of-order writes and resurrection across isolated user
   `);
   const dir=join(__dirname,"../supabase/migrations");
   for(const migration of readdirSync(dir).sort())await db.exec(readFileSync(join(dir,migration),"utf8"));
+  const {rows:[privileges]}=await db.query(`
+   select count(*)::int as unexpected
+   from pg_class c
+   cross join unnest(array['anon','authenticated']) as roles(role_name)
+   cross join unnest(array['TRUNCATE','REFERENCES','TRIGGER','MAINTAIN']) as privileges(privilege_name)
+   where c.relnamespace='public'::regnamespace and c.relkind='r'
+     and has_table_privilege(role_name,c.oid,privilege_name)
+  `);
+  assert.equal(privileges.unexpected,0);
+  await db.exec("create table butcem_acl_probe(id integer); set role anon");
+  await assert.rejects(db.exec("truncate butcem_acl_probe"),{code:"42501"});
+  await assert.rejects(db.exec("truncate butcem_market_cache"),{code:"42501"});
+  await db.exec("reset role");
   const session=id=>db.exec(`set role authenticated; set request.jwt.claim.sub = '${id}'`);
   const upsert=(owner,id,date,value)=>db.query(
    "insert into butcem_transactions values ($1,$2,$3,$4) on conflict(user_id,id) do update set updated_at=excluded.updated_at,value=excluded.value",
    [owner,id,date,value]);
   await session(alice);
+  await assert.rejects(db.exec("truncate butcem_finance_state"),{code:"42501"});
   await upsert(alice,"same","2026-11-02",25);
   await upsert(alice,"same","2026-11-01",10);
   assert.equal((await db.query("select value from butcem_transactions")).rows[0].value,25);
