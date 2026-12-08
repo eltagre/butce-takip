@@ -1,17 +1,20 @@
-# Bütçem V9.0 yayın ve geri dönüş kontrolü
+# Bütçem V9.0 yayın ve geri dönüş planı
 
-V9.0 yayın adayı PR #4'tür. PR #2'nin ortak işlem silme migration'ı aynı kimlikle PR #4'te yer alır. Hesap değiştirme ve yerel veri ayrımı PR #4'e uyarlanmıştır. PR #2'nin önceki arayüz ve OCR dosyaları güncel V8.7.4/V9 kaynaklarıyla çakışır. Yayın için PR #4 kullanılır. PR #2, V9 başarılı şekilde yayımlandıktan sonra yerini alan PR bağlantısıyla kapatılabilir.
+Yayın adayı PR #4'tür. PR #2'deki işlem silme migration'ı aynı sürüm ve içerikle PR #4'te bulunur. PR #4, PR #2'nin hesap ayrımı çalışmalarını içerir.
 
-## Üretim veritabanı hazırlığı
+## Yayın sırası
 
-1. Güncel üretim veritabanı yedeğini Supabase'in [CLI yedekleme ve geri yükleme yöntemi](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore) ile özel bir konuma al. Free planda yönetilen günlük yedek veya PITR bulunduğunu varsayma. Bağlantı dizesi ve döküm dosyası GitHub'a veya sohbet ortamına yüklenmemeli.
-2. Yedeğin zamanını, erişim sahibini ve dosya bütünlüğünü kaydet. Ayrı bir test veritabanına geri yükleyip tablo ve RLS bütünlüğünü kontrol et. Üretime ait finans verilerini doğrulama çıktılarında paylaşma.
-3. PR #4'ün güncel commit'ini ve CI durumunu kontrol et. Yerel PostgreSQL provası sentetik verilerle yapıldı. Test ortamında iki ayrı Supabase Auth oturumu ile okuma/yazma ayrımını, giriş sonrası eşitlemeyi, silmeleri ve V8 istemcisinin mevcut kayıtlarına erişimini doğrula.
-4. Güvenli geri dönüş noktası doğrulandıktan sonra iki migration'ı zaman damgası sırasıyla uygula. SQL migration geçmişinde aynı kimlik varsa tekrar uygulama. Her iki migration da şema kontrollerini tek transaction içinde yapar. Migration sonrasında mevcut tablo/RLS durumunu, yeni tablonun RLS'ini ve tetikleyicileri doğrula. Çakışma veya beklenmeyen engelleme halinde GitHub Pages yayınını durdur.
-5. PR #4'ü birleştir ve Pages dağıtımı tamamlandığında mevcut adreste sürüm ile service worker kontrolünü yap. Ayrı test hesaplarıyla masaüstü ve mobilde giriş, eşitleme, fiş ve hesaplamaları canlıda doğrula. Gerçek müşteri hesabında test işlemleri oluşturma.
+1. Yayın onayını ve bakım penceresini kaydet. PR #4'ün son commit'ini, zorunlu CI kontrollerini ve dağıtım hedefini doğrula. V8.7.4'ün dağıtılan commit'ini ve service worker sürümünü geri dönüş referansı olarak kaydet.
+2. Yayından hemen önce [Supabase yedekleme yöntemiyle](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore) güncel üretim yedeğini özel erişim kontrollü bir konuma al. Free planda yönetilen yedek ve PITR kullanılabilirliğini proje ayarlarından doğrula. Yedek zamanını ve SHA-256 özetlerini kaydet. Gerekli Storage nesnelerini SQL yedeğine ek olarak güvenli biçimde koru. Yedek anı ile migration arasında yazma olursa yeni bir yedek al veya yazmaları bakım penceresinde durdur.
+3. Güncel yedeği ağ bağlantısı ve yayımlanmış portu olmayan test veritabanına geri yükle. Yeni yedeğin sayımlarını, yabancı anahtarlarını ve kayıt değerlerini doğrula. Üç migration'ı burada aşağıdaki sırayla prova et. Önceki yedekteki 575 işlem ve 3 hesap yalnızca o anın referansıdır. Üretim için güncel yedeğin değerlerini kullan.
+4. Üretimde migration geçmişini ve hedef nesneleri tekrar kontrol et. Beklenmeyen geçmiş veya şema farkında dur. Onaylanan yöntemle şu dosyaları sırayla uygula ve her başarılı adımı migration geçmişinde doğrula:
+   - **20261126160912** · İşlem silme işaretleri ve kullanıcı politikaları.
+   - **20261128005612** · V9 finans kayıtlarının eski istemci ve revizyon çakışmalarından korunması.
+   - **20261208023946** · Gereksiz SQL yetkilerinin ve RLS olay tetikleyicisinin yürütme izninin kaldırılması.
+5. Veritabanı kontrolleri geçtikten sonra PR #4'ü birleştir. GitHub Pages dağıtımını ve service worker güncellemesini doğrula. Ayrı test hesaplarıyla masaüstü ve mobilde giriş, eşitleme, oluşturma, silme ve eski verilerin erişilebilirliğini kontrol et. Test kayıtlarını temizle. Supabase Security Advisor'ı yeniden kontrol et. Sızıntıya uğramış parola koruması ayarı için ayrı karar al.
 
-## Geri dönüş
+## Başarısızlık ve geri dönüş
 
-- Migration hatası durumunda başarısız SQL transaction'ının geri alındığını ve şema/erişim durumunu kontrol et. Önceki adım başarılı olduysa onun migration kaydını da doğrula.
-- Web regresyonunda önce V8.7.4 kaynaklarını geri alan ayrı bir revert commit'i hazırla. Yeni bir cache kimliği ve service worker sürümüyle yayımla. Finans kayıtlarını, V9 revizyonlarını ve işlem silme işaretlerini veritabanında koru.
-- Şema kaynaklı veri kaybı doğrulanırsa yazmaları durdur. Güncel üretimin ayrı yedeğini al. Önceki yedeği doğrudan üretimin üstüne yazmak, yedekten sonra girilen işlemleri kaybettirebilir. Geri yüklemeyi ayrı veritabanında incele ve üretimde yalnızca kayıp kayıtları doğrulanmış yöntemle uzlaştır.
+- SQL hatasında sonraki migration'ı ve yayını durdur. Her dosya kendi transaction sınırına sahiptir. Hata alan transaction'ın geri alındığını, önceki başarılı dosyaların migration geçmişini ve verinin durumunu doğrula. Neden giderildikten sonra düzeltmeyi yeni bir yalıtılmış provada test et. İşlem silme işaretleri oluşmuşsa onları ve daha önce uygulanan güvenlik yetki düzeltmesini koru.
+- Web regresyonunda onaylanan V8.7.4 istemci değişikliklerini ayrı bir revert commit'iyle geri al. Yeni bir service worker cache kimliği kullan. Hesaba bağlı yerel anahtarları ve silme işaretlerini anlayan bir istemciyi prova et. Bir önceki kodu tümüyle geri almak bu korumaları kaldırıyorsa uyumluluk düzeltmesini geri dönüş commit'ine dahil et.
+- Veri kaybı doğrulanırsa yazmaları durdur ve olay anındaki üretimin ayrı yedeğini al. Yayın öncesi yedeği yalıtılmış bir veritabanına geri yükle. Yedekten sonra yazılan kayıtları, finans revizyonlarını ve tombstone'ları uzlaştırarak doğrulanmış bir ileri düzeltme hazırla. Uzlaştırmayı ve üretime müdahaleyi ayrıca onaylat.
