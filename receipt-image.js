@@ -9,7 +9,8 @@ function receiptCanvas(width,height){
 async function receiptSource(file){
  const image=await createImageBitmap(file);
  try{
-  const ratio=Math.min(1,2100/Math.max(image.width,image.height));
+  const longest=Math.max(image.width,image.height),shortest=Math.min(image.width,image.height);
+  const ratio=Math.min(1,(longest/shortest>=2.5?3200:2100)/longest,Math.sqrt(4500000/(image.width*image.height)));
   const canvas=receiptCanvas(Math.max(1,Math.round(image.width*ratio)),Math.max(1,Math.round(image.height*ratio)));
   canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
   return canvas;
@@ -77,6 +78,11 @@ function enhanceReceipt(source,mode){
   for(let x=0;x<w;x++){
    const i=y*w+x;
    let value=(gray[i]-128)*1.32+128;
+   if(mode==="thermal"&&x>0&&x<w-1&&y>0&&y<h-1){
+    const neighbors=[gray[i],gray[i-1],gray[i+1],gray[i-w],gray[i+w]].sort((a,b)=>a-b);
+    const denoised=(2*gray[i]+neighbors[2])/3;
+    value=(denoised-158)*1.7+175;
+   }
    if(integral){
     const left=Math.max(0,x-windowSize),right=Math.min(w,x+windowSize+1);
     const top=Math.max(0,y-windowSize),bottom=Math.min(h,y+windowSize+1);

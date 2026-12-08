@@ -309,7 +309,7 @@ body[data-view="budget"] .v6-budget-only{display:block}
 @media(max-width:700px){.v83-grid{grid-template-columns:1fr 1fr}.v83-custom{grid-template-columns:1fr 1fr}.v83-custom button{grid-column:1/-1}.v83-table th:nth-child(3),.v83-table td:nth-child(3){display:none}}
 
 </style>
-<style>body.v865-account-locked > :not(#authDialog):not(script):not(style){visibility:hidden!important}body.v865-account-locked #authDialog{visibility:visible!important}body.v865-account-locked #authDialog::backdrop{background:#18202b}body.v865-account-locked #authDialog::before{content:"Yerel kayıtlar bağlı hesaba özeldir. Kayıtları görüntülemek için kayıtların sahibi olan hesapla giriş yapın. Başka hesap için ayrı tarayıcı profili kullanın.";display:block;padding:12px;margin-bottom:12px;border:1px solid currentColor;border-radius:8px}</style><style>.v7-card[hidden]{display:none!important}</style><style>body.v870-session-pending{visibility:hidden!important}</style><script>try{if(localStorage.getItem("butcem_local_owner_v1"))document.documentElement.classList.add("v870-check-session")}catch(e){}</script><link rel="stylesheet" href="design.css?v=8.7.4"></head>
+<style>body.v865-account-locked > :not(#authDialog):not(script):not(style){visibility:hidden!important}body.v865-account-locked #authDialog{visibility:visible!important}body.v865-account-locked #authDialog::backdrop{background:#18202b}body.v865-account-locked #authDialog::before{content:"Yerel kayıtlar bağlı hesaba özeldir. Kayıtları görüntülemek için kayıtların sahibi olan hesapla giriş yapın.";display:block;padding:12px;margin-bottom:12px;border:1px solid currentColor;border-radius:8px}</style><style>.v7-card[hidden]{display:none!important}</style><style>body.v870-session-pending{visibility:hidden!important}</style><script>try{if((sessionStorage.getItem("butcem_active_account_v1") ?? localStorage.getItem("butcem_local_owner_v1")))document.documentElement.classList.add("v870-check-session")}catch(e){}</script><link rel="stylesheet" href="design.css?v=8.7.4"><link rel="stylesheet" href="finance.css?v=9"><link rel="stylesheet" href="investment.css?v=1"></head>
 <body><svg class="app-icons" width="0" height="0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
  <symbol id="icon-brand" viewBox="0 0 24 24"><path d="M5 18V6h6a3 3 0 0 1 0 6H5m6 0h3a3 3 0 0 1 0 6H5m13-12h1m0-1v2"/></symbol>
  <symbol id="icon-grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></symbol>
@@ -330,7 +330,7 @@ body[data-view="budget"] .v6-budget-only{display:block}
  <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></symbol>
  <symbol id="icon-book" viewBox="0 0 24 24"><path d="M12 6c-2-2-5-2-9-1v13c4-1 7-1 9 1 2-2 5-2 9-1V5c-4-1-7-1-9 1Zm0 0v13"/></symbol>
 </svg>
-<script>if(document.documentElement.classList.contains("v870-check-session"))document.body.classList.add("v870-session-pending")</script><style>#v86Open{position:fixed;top:8px;left:8px;z-index:90}#v86Menu{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(320px,88vw);border-radius:0;overflow:auto;animation:v86slide .2s ease-out}#v86Menu label{display:flex;align-items:center;gap:10px;margin:12px 0}#v86Menu input{width:auto}#v5Nav [hidden],[data-v8tab][hidden]{display:none!important}@keyframes v86slide{from{transform:translateX(-100%)}to{transform:translateX(0)}} </style><button id="v86Open" class="ghost" type="button" aria-label="Modüller ve menü"><svg aria-hidden="true"><use href="#icon-menu"/></svg></button><dialog id="v86Menu"><button id="v86Close" class="ghost" type="button">Kapat ×</button><h2>Modüllerim</h2><p>Gelir ve harcama takibi her zaman açık.</p><label><input type="checkbox" data-module="investments"> Yatırım ve portföy</label><label><input type="checkbox" data-module="networth"> Net servet</label><label><input type="checkbox" data-module="compare"> Portföy analizi</label><label><input type="checkbox" data-module="goals"> Birikim hedefleri</label><label><input type="checkbox" id="v86Wealth"> Servet Konumum (Net servet ile)</label><p>Modülleri kapatmak kayıtlarını silmez.</p><button id="v86Finance" type="button" class="ghost">Finans ve hedefler</button><button id="v86Settings" type="button" class="ghost">Ayarlar</button><button id="v86Help" type="button" class="ghost">Nasıl kullanılır?</button><details><summary>Uygulama hakkında</summary><p>Bütçem · Sürüm 8.7.4</p></details></dialog><dialog id="v87TemplateDialog"><h2>Harcama şablonları</h2><p>Bir harcama seç, bilgileri kontrol et ve kaydet.</p><div id="v87TemplateList" style="display:grid;gap:8px"></div><button type="button" class="ghost" onclick="this.closest('dialog').close()">Kapat</button></dialog><dialog id="v86Guide" aria-labelledby="v86GuideTitle" class="usage-guide">
+<script>if(document.documentElement.classList.contains("v870-check-session"))document.body.classList.add("v870-session-pending")</script><style>#v86Open{position:fixed;top:8px;left:8px;z-index:90}#v86Menu{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(320px,88vw);border-radius:0;overflow:auto;animation:v86slide .2s ease-out}#v86Menu label{display:flex;align-items:center;gap:10px;margin:12px 0}#v86Menu input{width:auto}#v5Nav [hidden],[data-v8tab][hidden]{display:none!important}@keyframes v86slide{from{transform:translateX(-100%)}to{transform:translateX(0)}} </style><button id="v86Open" class="ghost" type="button" aria-label="Modüller ve menü"><svg aria-hidden="true"><use href="#icon-menu"/></svg></button><dialog id="v86Menu"><button id="v86Close" class="ghost" type="button">Kapat ×</button><h2>Modüllerim</h2><p>Gelir ve harcama takibi her zaman açık.</p><label><input type="checkbox" data-module="investments"> Yatırım ve portföy</label><label><input type="checkbox" data-module="networth"> Net servet</label><label><input type="checkbox" data-module="compare"> Portföy analizi</label><label><input type="checkbox" data-module="goals"> Birikim hedefleri</label><label><input type="checkbox" data-module="simulation"> Simülasyon</label><label><input type="checkbox" data-module="health"> Finansal sağlık</label><label><input type="checkbox" data-module="analysis"> Finansal analiz</label><label><input type="checkbox" id="v86Wealth"> Servet Konumum (Net servet ile)</label><p>Modülleri kapatmak kayıtlarını silmez.</p><button id="v86Finance" type="button" class="ghost">Finans ve hedefler</button><button id="v86Settings" type="button" class="ghost">Ayarlar</button><button id="v86Help" type="button" class="ghost">Nasıl kullanılır?</button><details><summary>Uygulama hakkında</summary><p>Bütçem · Sürüm 9.0.0</p></details></dialog><dialog id="v87TemplateDialog"><h2>Harcama şablonları</h2><p>Bir harcama seç, bilgileri kontrol et ve kaydet.</p><div id="v87TemplateList" style="display:grid;gap:8px"></div><button type="button" class="ghost" onclick="this.closest('dialog').close()">Kapat</button></dialog><dialog id="v86Guide" aria-labelledby="v86GuideTitle" class="usage-guide">
  <header><h2 id="v86GuideTitle">Nasıl kullanılır?</h2><button id="v86GuideClose" type="button" class="ghost icon-action" aria-label="Rehberi kapat"><svg aria-hidden="true"><use href="#icon-close"/></svg></button></header>
  <div id="v86GuideTopics"></div>
 </dialog>
@@ -341,6 +341,7 @@ body[data-view="budget"] .v6-budget-only{display:block}
 <button id="settingsBtn" class="ghost">Ayarlar</button>
 </div></div>
 
+<div class="section v6-budget-only"><button id="financeReportOpen" type="button" class="ghost">Aylık finans raporu</button> <button id="financeShoppingOpen" type="button" class="ghost">Alışveriş analizi</button></div>
 <div class="grid v6-budget-only">
 <div class="card"><div class="label">Harcama</div><div id="expenseTotal" class="value bad">₺0</div></div>
 <div class="card"><div class="label">Gelir</div><div id="incomeTotal" class="value good">₺0</div></div>
@@ -398,7 +399,15 @@ body[data-view="budget"] .v6-budget-only{display:block}
 <div class="actions"><button type="button" id="duplicateTxnBtn" class="ghost" style="display:none">Kopyala</button><button type="button" id="deleteTxnBtn" class="ghost v52-dialog-delete" style="display:none">Sil</button><button type="button" id="cancelTxn" class="ghost">Vazgeç</button><button class="primary">Kaydet</button></div>
 </form></dialog>
 
-<dialog id="settingsDialog"><form id="settingsForm">
+<dialog id="categoryManagerDialog"><h3>Kategori Yönetimi</h3>
+<label>Grup<select id="categoryManagerType"><option value="expense">Gider</option><option value="income">Gelir</option><option value="asset">Varlık</option></select></label>
+<div id="categoryManagerList" class="investment-controls"></div>
+<label>Kategori adı<input id="categoryManagerName" maxlength="60"></label>
+<label>Renk<input id="categoryManagerColor" type="color" value="#008b72"></label>
+<label>Simge<select id="categoryManagerIcon"><option value="budget">Bütçe</option><option value="wallet">Cüzdan</option><option value="chart">Grafik</option><option value="grid">Kareler</option><option value="swap">Transfer</option><option value="scan">Belge</option></select></label>
+<p id="categoryManagerStatus" role="status"></p><div class="investment-controls">
+<button type="button" id="categoryManagerSave" class="primary">Kaydet</button><button type="button" id="categoryManagerNew" class="ghost">Yeni</button><button type="button" id="categoryManagerArchive" class="ghost">Arşivle / etkinleştir</button><button type="button" class="ghost" onclick="this.closest('dialog').close()">Kapat</button></div></dialog>
+<dialog id="settingsDialog"><form id="settingsForm"><button id="categoryManagerOpen" type="button" class="ghost">Kategori Yönetimi</button>
 <h3>Ayarlar ve verilerim</h3>
 <label>Aylık bütçe</label><input id="monthlyBudget" type="number" min="0" step="100">
 <div class="row"><div><label>Başlangıç ekranı</label><select id="v6StartView"><option value="summary">Özet</option><option value="transactions">İşlemler</option><option value="budget">Bütçe</option><option value="finance">Finans</option><option value="assets">Varlıklar</option></select></div><div><label>Tema</label><select id="v6ThemeSelect"><option value="light">Açık</option><option value="dark">Koyu</option></select></div></div>
@@ -469,7 +478,7 @@ body[data-view="budget"] .v6-budget-only{display:block}
       <dt>Ekstre ve fiş dosyaları</dt>
       <dd>Seçtiğin ekstre ve fişler tarayıcında işlenir. Kaydettiğin tarih, tutar, kategori, açıklama ve hesap etiketi gibi işlem bilgileri eşitleme açıksa buluta gönderilebilir. Ekstre dosyası ve fiş fotoğrafı buluta yüklenmez. Fotoğrafı saklamayı seçersen yalnızca bu tarayıcının fiş arşivinde kalır.</dd>
       <dt>Bu cihazdaki kopyalar</dt>
-      <dd>Yerel kayıtlar tarayıcıda kalır. Bir hesaba bağlanan kayıtları uygulama, eşleşen oturumla açar. Ortak cihazda tarayıcı profiline erişebilen kişiler için bu bir şifreleme koruması sağlamaz. İndirdiğin yedekleri de güvenli bir yerde tut.</dd>
+      <dd>Yerel kayıtlar tarayıcıda kalır. Bir hesaba bağlanan kayıtları uygulama, eşleşen oturumla açar. Ortak cihazda tarayıcı profiline erişebilen kişiler için bu bir şifreleme koruması sağlamaz. Eklediğin planlar, yapılandırılmış fiş satırları, hedef katkıları ve kaydettiğin sağlık puanları bulut eşitlemesine ve JSON yedeğine dahil olabilir. İndirdiğin yedekleri güvenli bir yerde tut.</dd>
     </dl>
   </details>
 </section>
@@ -497,6 +506,7 @@ body[data-view="budget"] .v6-budget-only{display:block}
   <button type="button" class="overview-service" id="summaryGuide"><svg aria-hidden="true"><use href="#icon-book"/></svg><span><strong>Nasıl kullanılır?</strong><small>Bütçem’i keşfet, finansını kendi yöntemlerinle yönet.</small></span></button>
   <button type="button" class="overview-service" id="summaryCloud"><svg aria-hidden="true"><use href="#icon-cloud"/></svg><span><strong>Bulut hesabı</strong><small id="summaryCloudStatus">Kayıtlarına farklı cihazlardan eriş.</small></span></button>
  </section>
+ <button id="financeHealthBadge" type="button" class="overview-service" hidden><span class="fi-score">—</span><div><strong>Finansal sağlık</strong><small>Veri bekleniyor</small></div></button>
  <div class="overview-panels">
 
  <div class="v51-panel">
@@ -539,6 +549,7 @@ body[data-view="budget"] .v6-budget-only{display:block}
 
 
 <section id="v7Finance" class="v7-hub v5-hide">
+ <button id="financePlanOpen" type="button" class="ghost">Borç ve gelir planları</button>
  <div class="v7-pagehead"><div><h1>Bütçem</h1><div class="sub">Finans merkezi</div></div><div class="v6-top-actions"><button id="v7Cloud" class="ghost v6-iconbtn" type="button" title="Hesap ve bulut"><svg aria-hidden="true"><use href="#icon-cloud"/></svg></button><button id="v7Settings" class="ghost v6-iconbtn" type="button" title="Ayarlar"><svg aria-hidden="true"><use href="#icon-settings"/></svg></button><button id="v7Theme" class="ghost v6-iconbtn" type="button" title="Tema"><svg aria-hidden="true"><use href="#icon-theme"/></svg></button></div></div>
  <div class="v7-tabs">
   <button class="ghost active" data-v7tab="accounts">Hesaplar</button>
@@ -582,11 +593,18 @@ body[data-view="budget"] .v6-budget-only{display:block}
   <button class="ghost active" data-v8tab="overview">Genel Bakış</button>
   <button class="ghost" data-v8tab="portfolio">Portföy</button>
   <button class="ghost" data-v8tab="performance">Performans</button>
-  <button class="ghost" data-v8tab="wealth">Servet Konumum</button>
   <button class="ghost" data-v8tab="backtest">Backtest</button>
   <button class="ghost" data-v8tab="compare">Karşılaştır</button>
+  <button class="ghost" data-v8tab="simulation">Simülasyon</button>
+  <button class="ghost" data-v8tab="health">Finansal Sağlık</button>
+  <button class="ghost" data-v8tab="analysis">Analiz</button>
+  <button class="ghost" data-v8tab="wealth">Servet Konumum</button>
+
  </div>
 
+ <div id="v8HealthPanel" class="v8-panel"></div>
+ <div id="v8AnalysisPanel" class="v8-panel"></div>
+ <div id="v8SimulationPanel" class="v8-panel"></div>
  <div id="v8OverviewPanel" class="v8-panel active">
   <div class="v8-card v8-hero">
    <div><div class="v5-kicker">NET SERVET</div><div id="v8NetWorth" class="v8-net">₺0</div><div id="v8NetMeta" class="v8-subvalue">Varlıklar yükleniyor…</div><div id="v8Measure" class="v8-measure" style="margin-top:12px"><button class="ghost active" data-measure="TRY">TL</button><button class="ghost" data-measure="USD">USD</button><button class="ghost" data-measure="GOLD">Gram Altın</button></div></div>
@@ -598,7 +616,7 @@ body[data-view="budget"] .v6-budget-only{display:block}
  </div>
 
  <div id="v8PortfolioPanel" class="v8-panel">
-  <div class="v8-card"><div class="v8-cardhead"><div><strong>Portföy & varlıklar</strong><div id="v81MarketStatus" class="v81-live"><i></i> Otomatik piyasa verisi</div></div><div class="v81-refresh"><span id="v81LastRefresh" class="v81-status"></span><button id="v81RefreshAll" class="ghost v6-compactbtn" type="button">↻ Fiyatları yenile</button><button id="v8AddAsset" class="primary v6-compactbtn" type="button">+ Varlık</button></div></div><div id="v8AssetsList" class="v8-assets"></div></div>
+  <div class="v8-card"><div class="v8-cardhead"><div><strong>Portföy & varlıklar</strong><div id="v81MarketStatus" class="v81-live"><i></i> Otomatik piyasa verisi</div></div><div class="v81-refresh"><span id="v81LastRefresh" class="v81-status"></span><button id="v81RefreshAll" class="ghost v6-compactbtn" type="button">↻ Fiyatları yenile</button><button id="v8AddAsset" class="primary v6-compactbtn" type="button">+ Varlık</button></div></div><label>Portföy kategorisine göre filtrele<select id="assetCategoryFilter"></select></label><div id="v8AssetsList" class="v8-assets"></div></div>
   <div class="v8-card"><div class="v8-cardhead"><strong>Canlı kur & altın</strong><span class="v7-chip">Ortak önbellek</span></div><div class="v82-marketgrid"><div class="v82-rate"><span>USD / TRY</span><strong id="v82UsdTryLive">—</strong><small id="v82UsdTryChange">—</small></div><div class="v82-rate"><span>XAU / USD · ons</span><strong id="v82XauUsdLive">—</strong><small id="v82XauUsdChange">—</small></div><div class="v82-rate"><span>Gram altın · türetilmiş</span><strong id="v82GramGoldLive">—</strong><small id="v82GramGoldChange">—</small></div></div><div id="v82ServerCache" class="v82-server">Piyasa verisi hazırlanıyor…</div><details style="margin-top:12px"><summary style="cursor:pointer">Gelişmiş: API kesilirse manuel fallback</summary><div class="v8-formgrid" style="margin-top:10px"><div><label>USD / TRY</label><input id="v8UsdTry" type="number" min="0.01" step="0.0001"></div><div><label>Gram altın (TRY)</label><input id="v8GramGold" type="number" min="0.01" step="0.01"></div></div><div class="actions"><button id="v8SaveRates" class="primary" type="button">Fallback değerlerini kaydet</button></div></details><div class="v8-source">USD/TRY ve XAU/USD otomatik çekilir. Gram altın = XAU/USD × USD/TRY ÷ 31,1034768. Altın türündeki TRY varlıklarda miktar gram kabul edilir ve fiyat otomatik güncellenir. API erişilemezse son başarılı değer/fallback kullanılır.</div></div>
  </div>
 
@@ -626,6 +644,18 @@ body[data-view="budget"] .v6-budget-only{display:block}
     <div><div class="v8-import"><strong>Otomatik geçmiş veri</strong><br>Sembolü yazıp backtest çalıştırman yeterli. Bütçem geçmiş günlük fiyatları API üzerinden çeker ve cihazda cache'ler.<div id="v81HistoryStatus" class="v81-status" style="margin-top:7px"></div><details style="margin-top:10px"><summary style="cursor:pointer">Gelişmiş: manuel CSV</summary><div style="margin-top:8px"><strong>Fiyat geçmişi yükle</strong><br>CSV formatı: <code>date,symbol,close</code><br>Örnek: <code>2025-01-02,QQQ,521.31</code><br>Aynı dosyada birden fazla sembol olabilir.<div class="actions" style="justify-content:flex-start"><label class="ghost" style="cursor:pointer;padding:9px 11px;border-radius:11px">CSV yükle<input id="v8PriceCsv" type="file" accept=".csv,text/csv" hidden></label><button id="v8ClearPrices" class="ghost" type="button">Veriyi temizle</button></div><div id="v8PriceInfo" class="v8-hint"></div></div></details></div></div>
     <div class="v8-formgrid"><div><label>Başlangıç</label><input id="v8BtStart" type="date"></div><div><label>Bitiş</label><input id="v8BtEnd" type="date"></div><div><label>Başlangıç sermayesi</label><input id="v8BtCapital" type="number" min="1" step="100" value="100000"></div><div><label>Periyodik ekleme</label><input id="v8BtContribution" type="number" min="0" step="100" value="0"></div><div><label>Ekleme sıklığı</label><select id="v8BtFrequency"><option value="none">Yok</option><option value="monthly">Aylık</option></select></div><div><label>Rebalance</label><select id="v8BtRebalance"><option value="none">Yok</option><option value="monthly">Aylık</option><option value="yearly">Yıllık</option></select></div></div>
    </div>
+   <details><summary>Varsayımsal TL mevduat karşılaştırması</summary><div class="v8-formgrid">
+ <label>İlk yıllık brüt faiz (%)<input id="investmentDepositAnnual" type="number" min="0" step=".01"></label>
+ <label>Stopaj (%)<input id="investmentDepositTax" type="number" min="0" max="100" step=".01"></label>
+ <label>Yenileme vadesi (gün)<input id="investmentDepositDays" type="number" min="1" step="1" value="32"></label>
+ <label>Yenileme faizi (%)<input id="investmentDepositRenewal" type="number" min="0" step=".01"></label>
+ <label><input id="investmentDepositCompound" type="checkbox" style="width:auto" checked> Net faizi anaparaya ekle</label>
+ </div><p class="small">Sembol olarak MEVDUAT gir. Varsayımsal 365 gün hesabı, katkıların ayrı vadeleri ve ilk vade sonrası yenileme kullanılır. Vade öncesi net faiz tahmindir, banka fiyatı veya tarihsel TCMB oranı değildir.</p></details>
+ <div id="v8SharedAssumptions" class="v8-formgrid">
+    <label>Alım ve dengeleme komisyonu (%)<input id="investmentFee" type="number" min="0" max="99" step=".01" value="0"></label>
+    <label>Gerçek fiyat tarihleri arasındaki TÜFE farkı (%)<input id="investmentInflation" type="number" min="-99.99" step=".01" placeholder="İsteğe bağlı"></label>
+    <label><input id="investmentManualTry" type="checkbox" style="width:auto"> Yüklü tarihsel fiyatların TL olduğunu doğruluyorum</label>
+   </div><p class="small">Katkı ayın ilk ortak kapanışında girer. Sağlayıcı kapanış serisi kullanılır, temettü ayrıca eklenmez. Son değer çıkış komisyonu içermez. Gram için GRAM veya GRAMGUMUS, borsa için THYAO@XIST gibi sembol gir.</p>
    <div style="margin-top:12px"><div class="v8-cardhead"><strong>Backtest portföyü</strong><button id="v8AddBtRow" class="ghost v6-compactbtn" type="button">+ Sembol</button></div><div id="v8BtRows" class="v8-hypo"></div></div>
    <div class="actions"><button id="v8RunBacktest" class="primary" type="button">Backtest çalıştır</button></div>
   </div>
@@ -633,8 +663,9 @@ body[data-view="budget"] .v6-budget-only{display:block}
  </div>
 
  <div id="v8ComparePanel" class="v8-panel">
+  <div id="financePropertyCompare" class="v8-card" hidden></div>
   <div class="v8-card"><div class="v8-cardhead"><strong>Alternatif evrenler</strong><button id="v8AddCompare" class="ghost v6-compactbtn" type="button">+ Senaryo</button></div><div class="v8-warning">Aynı tarih aralığı ve aynı nakit akışlarıyla “hepsi QQQ olsaydı?”, “hepsi altın olsaydı?” gibi senaryoları karşılaştır. Backtest fiyat verisi burada da kullanılır.</div><div id="v8CompareRows" class="v8-benchmark-list" style="margin-top:12px"></div><div class="actions"><button id="v8RunCompare" class="primary" type="button">Karşılaştır</button></div></div>
-  <div class="v8-card"><div class="v8-cardhead"><strong>Karşılaştırma sonucu</strong><span class="v7-chip">Aynı başlangıç / nakit akışı</span></div><div id="v8CompareTable" class="v8-tablewrap"></div></div>
+  <div class="v8-card"><div class="v8-cardhead"><strong>Karşılaştırma sonucu</strong><span class="v7-chip">Aynı başlangıç / nakit akışı</span></div><button id="investmentCompareSettings" type="button" class="ghost">Ortak backtest ayarları</button><div id="v8CompareTable" class="v8-tablewrap"></div><div id="v8CompareChart"></div></div>
  </div>
 </section>
 
@@ -652,7 +683,32 @@ body[data-view="budget"] .v6-budget-only{display:block}
 
 <dialog id="v8AssetDialog"><form id="v8AssetForm">
 <h3 id="v8AssetTitle">Varlık ekle</h3><input id="v8AssetId" type="hidden">
-<div class="v8-formgrid"><div class="wide v81-searchbox"><label>Varlık ara</label><input id="v81AssetSearch" autocomplete="off" placeholder="NVDA, NVIDIA, QQQ, Bitcoin..."><div id="v81SearchResults" class="v81-results" style="display:none"></div></div><div class="wide"><label>Varlık adı</label><input id="v8AssetName" maxlength="80" required placeholder="Örn. NVIDIA, Altın, Ev"></div><div><label>Tür</label><select id="v8AssetType"><option value="stock">Hisse</option><option value="etf">ETF</option><option value="fund">TEFAS Fonu</option><option value="crypto">Kripto</option><option value="gold">Altın</option><option value="cash">Nakit / Döviz</option><option value="realestate">Gayrimenkul</option><option value="vehicle">Araç</option><option value="other">Diğer</option></select></div><div><label>Sembol</label><input id="v8AssetSymbol" maxlength="20" placeholder="NVDA / BTC / XAU"></div><div><label>Miktar</label><input id="v8AssetQty" type="number" min="0" step="0.00000001" value="1"></div><div><label>Güncel birim fiyat</label><input id="v8AssetPrice" type="number" min="0" step="0.000001" required></div><div><label>Para birimi</label><select id="v8AssetCurrency"><option value="TRY">TRY</option><option value="USD">USD</option></select></div><div><label>Ortalama maliyet</label><input id="v8AssetCost" type="number" min="0" step="0.000001"></div><div><label>Dünkü fiyat</label><input id="v8AssetPrev" type="number" min="0" step="0.000001"></div><div class="wide"><div id="v81AssetQuoteStatus" class="v81-status"></div></div><div class="wide"><label>Not</label><input id="v8AssetNote" maxlength="120" placeholder="İsteğe bağlı"></div></div>
+<div class="v8-formgrid"><div class="wide v81-searchbox"><label>Varlık ara</label><input id="v81AssetSearch" autocomplete="off" placeholder="NVDA, NVIDIA, QQQ, Bitcoin..."><div id="v81SearchResults" class="v81-results" style="display:none"></div></div><div class="wide"><label>Varlık adı</label><input id="v8AssetName" maxlength="80" required placeholder="Örn. NVIDIA, Altın, Ev"></div><div><label>Tür</label><select id="v8AssetType"><option value="stock">Hisse</option><option value="etf">ETF</option><option value="fund">TEFAS Fonu</option><option value="crypto">Kripto</option><option value="gold">Altın</option><option value="deposit">Faiz / Vadeli Mevduat</option><option value="cash">Nakit / Döviz</option><option value="realestate">Gayrimenkul</option><option value="vehicle">Araç</option><option value="other">Diğer</option></select></div><div><label>Sembol</label><input id="v8AssetSymbol" maxlength="20" placeholder="NVDA / BTC / XAU"></div><div><label>Miktar</label><input id="v8AssetQty" type="number" min="0" step="0.00000001" value="1"></div><div><label>Güncel birim fiyat</label><input id="v8AssetPrice" type="number" min="0" step="0.000001" required></div><div><label>Para birimi</label><select id="v8AssetCurrency"><option value="TRY">TRY</option><option value="USD">USD</option><option value="EUR">EUR</option></select></div><div><label>Ortalama maliyet</label><input id="v8AssetCost" type="number" min="0" step="0.000001"></div><div><label>Dünkü fiyat</label><input id="v8AssetPrev" type="number" min="0" step="0.000001"></div><div class="wide"><div id="v81AssetQuoteStatus" class="v81-status"></div></div><div class="wide"><label>Not</label><input id="v8AssetNote" maxlength="120" placeholder="İsteğe bağlı"></div></div>
+<div class="v8-formgrid">
+ <label>Portföy kategorisi<select id="assetCategoryId"></select></label>
+ <button id="assetNewCategory" type="button" class="ghost">+ Yeni varlık kategorisi oluştur</button>
+ <label>Fiyatlandırma<select id="assetValuationMode"><option value="manual">Manuel</option><option value="auto">Otomatik</option><option value="deposit">Vadeli mevduat hesaplaması</option></select></label>
+ <label>Manuel EUR/TRY kuru<input id="assetEurRate" type="number" min="0" step="any"></label>
+</div>
+<div id="assetManualFields" class="v8-formgrid">
+ <label>Alış tarihi<input id="assetAcquiredDate" type="date"></label>
+ <label>Değerleme tarihi<input id="assetValuationDate" type="date"></label>
+ <label>Ölçü birimi<input id="assetUnit" list="assetUnits" maxlength="30"></label><datalist id="assetUnits"><option value="adet"><option value="gram"><option value="kilogram"><option value="metrekare"><option value="dönüm"><option value="lot"></datalist>
+ <label>Fiyat alanındaki tutar<select id="assetInputMode"><option value="unit">Birim değer</option><option value="total">Toplam değer</option></select></label>
+ <label>Likidite<select id="assetLiquidity"><option value="">Belirtilmedi</option><option value="liquid">Likit</option><option value="illiquid">Likit olmayan</option></select></label>
+</div>
+<div id="depositFields" hidden><div class="v8-formgrid">
+ <label>Banka<input id="depositBank" maxlength="80"></label><label>Anapara<input id="depositPrincipal" type="number" min="0" step=".01"></label>
+ <label>Yıllık brüt faiz (%)<input id="depositAnnual" type="number" min="0" step=".01"></label><label>Stopaj (%)<input id="depositTax" type="number" min="0" max="100" step=".01"></label>
+ <label>Başlangıç<input id="depositStart" type="date"></label><label>Vade (gün)<input id="depositDays" type="number" min="1" max="3650" step="1" list="depositDayOptions"></label>
+ <datalist id="depositDayOptions"><option value="32"><option value="46"><option value="92"><option value="181"><option value="365"></datalist>
+ <label>Gün hesabı<select id="depositBasis"><option>365</option><option>360</option><option>366</option></select></label>
+ <label>Yenileme faizi (%)<input id="depositNext" type="number" min="0" step=".01" placeholder="Boşsa aynı oran varsayılır"></label>
+ <label><input id="depositRenew" type="checkbox" style="width:auto"> Her vade sonunda yenile</label>
+ <label><input id="depositCompound" type="checkbox" style="width:auto"> Net faiz anaparaya eklensin</label>
+</div><p class="small">Faiz vade sonunda ödenir. Stopajı bankanın para birimi ve vade koşullarına göre gir. Erken bozma ve banka yuvarlaması sonucu değiştirebilir.</p>
+<p id="depositResult" role="status"></p><button id="assetDepositRecord" type="button" class="ghost" hidden>Ödenen faizi gelir olarak kaydet</button></div>
+<details><summary>Manuel değer geçmişi</summary><ul id="assetValuationHistory"></ul><div id="assetValuationChart"></div></details>
 <div class="actions"><button id="v8DeleteAsset" class="ghost v7-danger" type="button" style="display:none">Sil</button><button class="ghost" type="button" onclick="document.querySelector('#v8AssetDialog').close()">Vazgeç</button><button class="primary">Kaydet</button></div>
 </form></dialog>
 
@@ -695,8 +751,11 @@ body[data-view="budget"] .v6-budget-only{display:block}
 <script src="vendor/supabase-2.119.2.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"></script>
 <script src="supabase-config.js?v=8.2"></script>
 
-<datalist id="stmtCategoryChoices"><option value="Hesaplar Arası Transfer"></option></datalist><script src="app.js?v=8.7.4"></script>
-<script src="statements.js?v=8.6.1"></script>
+<datalist id="customCategories-income"></datalist><datalist id="customCategories-expense"></datalist><script src="investment-assets.js?v=2"></script><script src="investment-categories.js?v=1"></script><script src="investment-engine.js?v=1"></script><script src="investment-data.js?v=1"></script><script src="investment-chart.js?v=1"></script><datalist id="stmtCategoryChoices"><option value="Hesaplar Arası Transfer"></option></datalist><script src="finance-math.js?v=9"></script><script src="finance-ui.js?v=9"></script><script src="finance-analysis.js?v=9"></script><script src="finance-insights.js?v=9"></script><script src="finance-records.js?v=9"></script><script src="finance-shopping.js?v=9"></script><script src="finance-shopping-ui.js?v=9"></script><script src="finance-planning.js?v=9"></script><script src="finance-planning-ui.js?v=9"></script><script src="finance-report.js?v=9"></script><script src="sync-merge.js?v=9"></script><script src="app.js?v=9-feedback"></script>
+<script src="statements.js?v=9-feedback"></script>
+<dialog id="financePlanDialog" class="fi-dialog"><header><h2>Ödeme ve gelir planı</h2><button type="button" class="ghost" onclick="this.closest('dialog').close()">Kapat</button></header><div id="financePlanContent"></div></dialog>
+<dialog id="financeReportDialog" class="fi-dialog"><header><h2>Aylık finans raporu</h2><button type="button" class="ghost" onclick="this.closest('dialog').close()">Kapat</button></header><div id="financeReportContent"></div></dialog>
+<dialog id="financeShoppingDialog" class="fi-dialog"><header><h2>Alışveriş geçmişi</h2><button type="button" class="ghost" onclick="this.closest('dialog').close()">Kapat</button></header><div id="financeShoppingContent"></div></dialog>
 <dialog id="receiptDialog" class="receipt-dialog" aria-labelledby="receiptTitle">
  <header class="receipt-head"><div><h2 id="receiptTitle">Fiş tarayıcı</h2><p>Fotoğrafı tara, ürünleri ve indirimleri doğrula.</p></div><button type="button" id="receiptClose" class="ghost icon-action" aria-label="Kapat"><svg aria-hidden="true"><use href="#icon-close"/></svg></button></header>
  <div class="receipt-workspace">
@@ -710,7 +769,8 @@ body[data-view="budget"] .v6-budget-only{display:block}
      <button id="receiptResetCorners" class="ghost" type="button">Sıfırla</button>
     </div>
    </div>
-   <label>Görüntü işleme<select id="receiptMode"><option value="contrast">Kontrast</option><option value="shadow">Gölge azaltma</option><option value="original">Orijinal</option></select></label>
+   <label>Görüntü işleme<select id="receiptMode"><option value="contrast">Kontrast</option><option value="shadow">Gölge azaltma</option><option value="thermal">Soluk termal / gürültü</option><option value="original">Orijinal</option></select></label>
+   <label class="receipt-check-line"><input type="checkbox" id="receiptOrient"> Yön belirsizse farklı yönleri de dene</label>
    <button type="button" id="receiptScan" class="primary">Fotoğrafı oku</button>
    <p id="receiptStatus" role="status"></p>
    <details id="receiptTextPanel"><summary>Fiş metnini düzenle veya yapıştır</summary><textarea id="receiptText" aria-label="Fiş metni" rows="6" placeholder="Süt 48,50"></textarea><button type="button" id="receiptParse" class="ghost">Metni ayrıştır</button></details>
@@ -719,8 +779,8 @@ body[data-view="budget"] .v6-budget-only{display:block}
   </section>
   <section class="receipt-data" aria-label="Fiş doğrulama">
    <div class="receipt-metadata"><label>Market<input id="receiptStore" placeholder="Market adı"></label><label>Tarih<input id="receiptDate" type="date"></label><label>Hesap<input id="receiptAccount" list="accountSuggestions" placeholder="Nakit veya banka hesabı"></label><label>Fişte yazan toplam (TL)<input id="receiptTotal" type="number" min="0.01" step="0.01"></label></div>
-   <table class="receipt-table"><thead><tr><th>Ürün / kategori</th><th>Miktar / birim</th><th>Normal fiyat</th><th>İndirim</th><th>Net fiyat</th><th><span class="sr-only">İşlem</span></th></tr></thead><tbody id="receiptRows"></tbody></table>
-   <button type="button" id="receiptAdd" class="ghost"><svg aria-hidden="true"><use href="#icon-plus"/></svg> Ürün ekle</button>
+   <table class="receipt-table"><thead><tr><th>Ürün / kategori</th><th>Miktar / birim</th><th>Normal fiyat</th><th>İndirim</th><th>Net fiyat</th><th><span class="sr-only">İşlem</span></th></tr></thead><tbody id="receiptRows"></tbody></table><datalist id="receiptKnownProducts"></datalist>
+   <p class="receipt-help">Fiyat geçmişinde eşleştirmek için marka veya doğruladığın karşılaştırma adını gir. Barkod varsa otomatik kullanılır.</p><button type="button" id="receiptAdd" class="ghost"><svg aria-hidden="true"><use href="#icon-plus"/></svg> Ürün ekle</button>
    <section id="receiptDiscountReview" class="receipt-review" hidden><h3>İndirim eşleştirme</h3><p>Satırın hangi ürüne ya da tüm fişe ait olduğunu fişten kontrol et.</p><div id="receiptDiscounts"></div></section>
    <div id="receiptReview" class="receipt-review" hidden><p id="receiptReviewText"></p><label class="receipt-check-line"><input id="receiptReviewConfirm" type="checkbox"> Okuma uyarılarını fişle karşılaştırdım</label></div>
    <dl class="receipt-totals"><div><dt>İndirimsiz toplam</dt><dd id="receiptGross">—</dd></div><div><dt>Toplam indirim</dt><dd id="receiptSaved">—</dd></div><div><dt>Tasarruf oranı</dt><dd id="receiptPercent">—</dd></div><div><dt>Ödenen net tutar</dt><dd id="receiptNet">—</dd></div></dl>
@@ -731,6 +791,6 @@ body[data-view="budget"] .v6-budget-only{display:block}
 </dialog>
 <dialog id="receiptArchiveDialog"><h2>Fiş fotoğrafları</h2><p>Yalnızca bu cihazda saklanır; tarayıcı verileri temizlenirse kaybolabilir.</p><div id="receiptArchiveList"></div><img id="receiptArchiveImage" hidden style="max-width:100%;max-height:50vh" alt="Fiş fotoğrafı"><button type="button" id="receiptArchiveClose">Kapat</button></dialog>
 <script src="receipt-parser.js?v=8.7.4"></script>
-<script src="receipt-image.js?v=8.7.4"></script>
-<script src="receipts.js?v=8.7.4"></script>
+<script src="receipt-image.js?v=8.7.5"></script>
+<script src="receipts.js?v=9-feedback"></script>
 </body></html>

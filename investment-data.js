@@ -1,0 +1,47 @@
+"use strict";
+
+const InvestmentData=(()=>{
+ const DAY=86400000;
+ const assets=new Map([["GRAM","XAU/USD"],["GRAM GÜMÜŞ","XAG/USD"],["GRAMGUMUS","XAG/USD"]]);
+ const aliases=new Map([["BTC","BTC/USD"],["ETH","ETH/USD"],["USD","USD/TRY"],["EUR","EUR/TRY"]]);
+ const cache=new Map();
+ const normalize=s=>String(s||"").trim().toUpperCase();
+ async function prepare(symbols,start,end,{manual={},allowLegacy=false}={}){
+  if(!InvestmentEngine.date(start)||!InvestmentEngine.date(end)||start>=end)throw Error("Geçerli bir tarih aralığı seç.");
+  if(Date.parse(end)-Date.parse(start)>365.25*20*DAY)throw Error("Tek hesaplamada en fazla 20 yıl seçilebilir.");
+  const padded=new Date(Date.parse(start)-7*DAY).toISOString().slice(0,10);
+  async function raw(qualified){
+   const [symbol,mic]=qualified.split("@");
+   if(!/^[A-Z0-9._/-]{1,25}$/.test(symbol)||mic&&!/^[A-Z0-9]{4}$/.test(mic))throw Error("Geçersiz sembol veya borsa. Örnek THYAO@XIST.");
+   const key=JSON.stringify([qualified,padded,end]);
+   if(!cache.has(key)){
+    if(cache.size>=32)cache.delete(cache.keys().next().value);
+    cache.set(key,(async()=>{
+     const out=await v81Market("history",{symbol,interval:"1day",start_date:padded,end_date:end,outputsize:"5000",...(mic?{mic_code:mic}:{})},V81_HISTORY_TTL);
+     const data=out.data||{},meta=data.meta||{};
+     if(mic&&String(meta.mic_code||"").toUpperCase()!==mic)throw Error(qualified+" için borsa eşleşmesi doğrulanamadı.");
+     if(meta.symbol&&normalize(meta.symbol)!==symbol)throw Error(qualified+" için sağlayıcı farklı sembol döndürdü.");
+     const prices=InvestmentEngine.series((data.values||[]).map(value=>[value.datetime,Number(value.close)]));
+     if(!prices.length)throw Error(qualified+" için tarihsel fiyat bulunamadı.");
+     return {prices,currency:normalize(symbol.includes("/")?symbol.split("/")[1]:meta.currency),exchange:meta.exchange||mic||""};
+    })().catch(error=>{cache.delete(key);throw error;}));
+   }
+   return cache.get(key);
+  }
+  const book=Object.create(null);
+  for(const symbol of new Set(symbols.map(normalize).filter(Boolean))){
+   if(allowLegacy&&Object.hasOwn(manual,symbol)){
+    book[symbol]=InvestmentEngine.toTry(manual[symbol],[],1,true);
+    continue;
+   }
+   const feed=assets.get(symbol)||aliases.get(symbol)||symbol;
+   const quoted=await raw(feed);
+   if(!["TRY","USD","EUR"].includes(quoted.currency))throw Error(symbol+" için fiyat para birimi doğrulanamadı veya desteklenmiyor.");
+   if(/^(BTC|ETH)\/USDT$/.test(feed))throw Error("USDT, USD ile eşdeğer kabul edilmiyor.");
+   const fx=quoted.currency==="TRY"?[]:(await raw(quoted.currency+"/TRY")).prices;
+   book[symbol]=InvestmentEngine.toTry(quoted.prices,fx,assets.has(symbol)?InvestmentEngine.GRAMS:1,quoted.currency==="TRY");
+  }
+  return book;
+ }
+ return {prepare,normalize};
+})();

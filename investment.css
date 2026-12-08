@@ -1,0 +1,17 @@
+.investment-controls { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:8px 0; }
+.investment-controls button,.investment-controls label { font-size:.78rem; padding:5px 8px; }
+.investment-controls label { margin:0; border-left:2px solid transparent; }
+.investment-controls button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+.investment-controls input { width:auto; margin-right:5px; }
+.investment-axes { position:relative; width:100%; background:var(--card); }
+.investment-axes svg { display:block; width:100%; height:auto; color:var(--text); touch-action:pan-y; }
+.investment-axes svg text { font-size:13px; fill:var(--muted); font-family:inherit; }
+.investment-grid { stroke:var(--line); }
+.investment-crosshair { stroke:currentColor; stroke-dasharray:5 4; opacity:.75; }
+.investment-axes output { position:absolute; background:var(--text); color:var(--card); border-radius:3px; padding:2px 4px; font-size:clamp(.62rem,1.4vw,.85rem); pointer-events:none; white-space:nowrap; }
+.investment-x { bottom:0; transform:translateX(-50%); }
+.investment-y { right:0; transform:translateY(-50%); }
+.investment-tooltip { background:var(--surface2); border:1px solid var(--line); padding:10px; overflow-wrap:anywhere; font-size:.84rem; }
+.investment-tooltip p { margin:4px 0; }
+#v8BtChart:has(.investment-axes),#v8CompareChart:has(.investment-axes) { height:auto; }
+#v8SharedAssumptions { margin:10px 0; }
