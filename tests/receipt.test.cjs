@@ -79,3 +79,47 @@ test("the supplied tabular example supports both integer TL and decimal prices",
  const [p,v]=read("Ürün\tNormal fiyat\tİndirim\tNet fiyat\nFinish Quantum\t259 TL\t149 TL\t110 TL\nArko\t104,50 TL\t54,50 TL\t50 TL\nOzmo\t13,50 TL\t0 TL\t13,50 TL\nToplam\t377 TL\t203,50 TL\t173,50 TL");
  assert.deepEqual([v.gross,v.discount,v.net,v.valid,p.printedDiscount],[37700,20350,17350,true,20350]);
 });
+
+test("inline and standalone unit prices preserve the 2 × 45 TL extension",()=>{
+ for(const line of ["SÜT 2 x 45,00","SÜT 2*45,00","2 x 45,00\nSÜT 45,00","SÜT 45,00\n2 x 45,00",
+  "SÜT 2 x 45,00 *90,00","SÜT 2 ADET 45,00 90,00","SÜT 2 AD 45,00 90,00","SÜT 2 x 45 TL"]){
+  const [,v]=read("ŞOK\n"+line+"\nTOPLAM 90,00");
+  assert.deepEqual(v.rows.map(p=>[p.name,p.quantity,p.unitPrice,p.gross]),[["SÜT",2,4500,9000]],line);
+  assert.equal(v.valid,true,line);
+ }
+});
+test("whole-product and per-unit discounts are calculated separately",()=>{
+ for(const [label,amount] of [["SÜT İNDİRİMİ","15,00"],["SÜT ADET BAŞINA İNDİRİM","5,00"],["BİRİM İNDİRİM","5,00"]]){
+  const [,v]=read("BİM\nSÜT 3 x 20,00\n"+label+" "+amount+"-\nTOPLAM 45,00");
+  assert.deepEqual(v.rows.map(p=>[p.gross,p.discount,p.net]),[[6000,1500,4500]]);
+  assert.equal(v.valid,true);
+ }
+});
+test("weighted units, wrapped names, and repaired characters retain OCR evidence",()=>{
+ const [p,v]=read("A101\nTAZE\nÇEKİRDEKSİZ\nÜZÜM 0,750 kg x 12O,00\nPEYNİR 750 gr x 120,00 TL/kg\nAYRAN 1,5 l x 20,00\nTOPLAM 210,00");
+ assert.deepEqual(v.rows.map(row=>[row.name,row.quantity,row.unit,row.gross]),[
+  ["TAZE ÇEKİRDEKSİZ ÜZÜM",.75,"kg",9000],["PEYNİR",.75,"kg",9000],["AYRAN",1.5,"l",3000]
+ ]);
+ assert.ok(p.issues.some(issue=>issue.includes("12O,00")));
+ assert.equal(v.valid,true);
+});
+test("explicit basket discounts are applied once and repeated summaries are evidence",()=>{
+ const [p,v]=read("MİGROS\nSÜT 90,00\nELMA 20,00\nSEPET İNDİRİMİ 10,00-\nTOPLAM 100,00\nTOPLAM SEPET İNDİRİMİ 10,00\nPARA ÜSTÜ 0,00");
+ assert.equal(p.printedDiscount,1000);
+ assert.equal(v.net,10000);
+ assert.equal(v.valid,true);
+ const [duplicate]=read("MİGROS\nSÜT 90,00\nSEPET İNDİRİMİ 10,00-\nSEPET İNDİRİMİ 10,00-\nTOPLAM 80,00");
+ assert.equal(duplicate.suggestions.length,1);
+ assert.equal(receiptSummary(duplicate.suggestions[0].products,duplicate.suggestions[0].discounts,8000).net,8000);
+});
+test("suggestions use printed amounts, expose multiple matches and reject unexplained differences",()=>{
+ const [p,v]=read("ŞOK\nSÜT 2 AD 45,00\nAYRAN 2 AD 45,00\nTOPLAM 135,00");
+ assert.equal(v.valid,false);
+ assert.equal(p.suggestions.length,2);
+ for(const suggestion of p.suggestions)assert.equal(receiptSummary(suggestion.products,suggestion.discounts,p.total).valid,true);
+ const [missing,bad]=read("BİM\nSÜT 2 x 45,00\nTOPLAM 97,00");
+ assert.equal(bad.valid,false);
+ assert.deepEqual(missing.suggestions,[]);
+ const [extended]=read("BİM\nSÜT 2 x 45,00 *95,00\nTOPLAM 90,00");
+ assert.equal(extended.suggestions[0].products[0].gross,9000);
+});

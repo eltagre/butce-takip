@@ -46,9 +46,9 @@ test("image preview rotates, rectifies and sends selected treatment to OCR",asyn
    PSM:{SINGLE_BLOCK:"6"},
    createWorker:async()=>{
     return {
-     setParameters:async params=>{window.testOcrParams=params;},
+     setParameters:async params=>{window.testOcrParams??=params;},
      recognize:async canvas=>{
-      window.testOcrSize=[canvas.width,canvas.height];
+      window.testOcrSize??=[canvas.width,canvas.height];
       return {data:{text:"A101\n26.11.2026\nSÜT 20,00\nTOPLAM 20,00",confidence:62}};
      },
      terminate:async()=>{}
@@ -240,7 +240,7 @@ test("V9 activation removes obsolete Bütçem shell without clearing unrelated c
  await page.goto("./upgrade-probe");
  const old=await page.evaluate(async()=>{
   const scope=new URL("./",location.href).href;
-  const key="butcem-shell:"+scope+":8.7.4";
+  const key="butcem-shell:"+scope+":9.0.1";
   await caches.open(key);
   await caches.open("unrelated-test-cache");
   localStorage.setItem("butcem_v1",JSON.stringify({monthlyBudget:1234,transactions:[]}));
@@ -252,7 +252,7 @@ test("V9 activation removes obsolete Bütçem shell without clearing unrelated c
  const names=await page.evaluate(()=>caches.keys());
  expect(names).not.toContain(old);
  expect(names).toContain("unrelated-test-cache");
- expect(names.some(name=>name.endsWith(":9.0.1"))).toBe(true);
+ expect(names.some(name=>name.endsWith(":9.0.2"))).toBe(true);
  expect(await page.evaluate(()=>state.monthlyBudget)).toBe(1234);
 });
 
@@ -352,4 +352,29 @@ test("historical provider requests include dates and reject a mismatched venue",
  expect(data.requests[0]).toMatchObject({start_date:"2024-12-26",end_date:"2025-01-03"});
  expect(data.values).toEqual([3500,3960]);
  expect(data.rejection).toContain("borsa eşleşmesi");
+});
+
+test("receipt proposals and quantity edits update cents and block mismatched saves",async({page})=>{
+ await page.goto("./");
+ await page.locator("#receiptScanShortcut").click();
+ await page.locator("#receiptTextPanel summary").click();
+ await page.locator("#receiptText").fill("BİM\n26.11.2026\nSÜT 2 x 45,00 *95,00\nTOPLAM 90,00");
+ await page.locator("#receiptParse").click();
+ await page.locator("#receiptAccount").fill("Nakit");
+ await expect(page.locator("#receiptDifference")).toContainText("5,00");
+ await expect(page.locator("#receiptCommit")).toBeDisabled();
+ await page.locator("#receiptSuggestions button").click();
+ await expect(page.locator("#receiptCheck")).toHaveText("Toplam eşleşti");
+ await page.locator("#receiptReviewConfirm").check();
+ await expect(page.locator("#receiptCommit")).toBeEnabled();
+ await page.getByLabel("Miktar",{exact:true}).fill("3");
+ await expect(page.getByLabel("Normal fiyat",{exact:true})).toHaveValue("135.00");
+ await expect(page.getByLabel("Net fiyat",{exact:true})).toHaveValue("135.00");
+ await expect(page.locator("#receiptDifference")).toContainText("45,00");
+ await expect(page.locator("#receiptCommit")).toBeDisabled();
+ await page.getByLabel("Birim fiyat",{exact:true}).fill("30");
+ await expect(page.getByLabel("Net fiyat",{exact:true})).toHaveValue("90.00");
+ await page.getByLabel("Net fiyat",{exact:true}).fill("89.50");
+ await expect(page.locator("#receiptNet")).toContainText("89,50");
+ await expect(page.locator("#receiptCommit")).toBeDisabled();
 });

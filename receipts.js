@@ -1,7 +1,7 @@
 (()=>{
 "use strict";
 const q=id=>document.getElementById(id);
-let products=[],discounts=[],warnings=[],printedDiscount=null,busy=false,owner=null,ocrConfidence=null;
+let products=[],discounts=[],warnings=[],printedDiscount=null,suggestions=[],busy=false,owner=null,ocrConfidence=null;
 let source=null,rotated=null,corners=[],turns=0,selecting=false,fileVersion=0,nextId=1;
 function learnedKey(n){return n.toLocaleLowerCase('tr-TR').replace(/\s*\(indirimli\)/g,'').replace(/\s+/g,' ').trim()}
 function learned(){const m=new Map();for(const t of state.transactions){if(t.type==='expense'&&String(t.note||'').startsWith('Fiş: ')&&t.description?.includes(' · '))m.set(learnedKey(t.description.split(' · ').slice(1).join(' · ')),t.category)}return m}
@@ -20,11 +20,12 @@ function allowed(){return archiveAllowed()&&owner===currentUser?.id&&q("receiptD
 function status(text){q("receiptStatus").textContent=text;}
 const displayCents=cents=>money(cents/100);
 const numberInput=cents=>cents===null?"":(cents/100).toFixed(2);
+const rateInput=cents=>cents===null?"":String(Number((cents/100).toFixed(8)));
 function control(type,label,value,change){
  const input=document.createElement("input");
  input.type=type;input.value=value;input.setAttribute("aria-label",label);
- if(type==="number"){input.min="0";input.step=label==="Miktar"?"0.001":"0.01";}
- input.oninput=()=>{change(input.value);check();};
+ if(type==="number"){input.min="0";input.step=label==="Miktar"?"0.001":label==="Birim fiyat"?"any":"0.01";}
+ input.oninput=()=>{suggestions=[];q("receiptReviewConfirm").checked=false;change(input.value);check();};
  return input;
 }
 function draw(){
@@ -44,24 +45,60 @@ function draw(){
   identity.placeholder="Karşılaştırma adı (isteğe bağlı)";
   append("Ürün",control("text","Ürün",product.name,v=>product.name=v),category,control("text","Marka",product.brand||"",v=>product.brand=v),identity);
   row.querySelector('[aria-label="Marka"]').placeholder="Marka (isteğe bağlı)";
-  const quantity=control("number","Miktar",product.quantity,v=>product.quantity=Number(v));
+
+  if(product.repaired||product.grossOptions?.length){
+   const flag=document.createElement("small");
+   flag.textContent="⚠ Fiyat veya miktarı fişten kontrol et";
+   row.firstElementChild.append(flag);
+  }
+  const recalculate=()=>{
+   product.gross=product.unitPrice===null?null:Math.round(product.quantity*product.unitPrice);
+   if(product.perUnitDiscount)product.discount=fixedDiscount+Math.round(product.quantity*product.perUnitDiscount);
+   gross.value=numberInput(product.gross);
+   discount.value=numberInput(product.discount);
+  };
+  let fixedDiscount=product.discount-Math.round(product.quantity*(product.perUnitDiscount||0));
+  const quantity=control("number","Miktar",product.quantity,v=>{product.quantity=Number(v);recalculate();});
   const unit=document.createElement("select");
   unit.setAttribute("aria-label","Birim");
   for(const value of ["adet","kg","gr","g","lt","l"])unit.add(new Option(value,value,false,product.unit===value));
-  unit.onchange=()=>product.unit=unit.value;
-  append("Miktar",quantity,unit,control("number","Birim fiyat",numberInput(product.unitPrice),v=>product.unitPrice=receiptCents(v)));
-  const gross=control("number","Normal fiyat",numberInput(product.gross),v=>product.gross=receiptCents(v));
+  unit.onchange=()=>{product.unit=unit.value;suggestions=[];q("receiptReviewConfirm").checked=false;check();};
+
+  const rate=control("number","Birim fiyat",rateInput(product.unitPrice),v=>{
+   product.unitPrice=v===""?null:Number(v)*100;
+   recalculate();
+  });
+  append("Miktar",quantity,unit,rate);
+  const gross=control("number","Normal fiyat",numberInput(product.gross),v=>{
+   product.gross=receiptCents(v);
+   product.unitPrice=product.gross===null||!(product.quantity>0)?null:product.gross/product.quantity;
+   rate.value=rateInput(product.unitPrice);
+  });
   const original=document.createElement("span");original.className="receipt-original";
   append("Normal fiyat",gross,original);
-  const discount=control("number","Ürün indirimi",numberInput(product.discount),v=>product.discount=receiptCents(v));
+  const discount=control("number","Ürün indirimi",numberInput(product.discount),v=>{product.discount=receiptCents(v);product.perUnitDiscount=0;fixedDiscount=product.discount;});
   const saving=document.createElement("span");saving.className="receipt-saving";
   append("İndirim",discount,saving);
-  const net=document.createElement("strong");net.className="receipt-product-net";
-  append("Net fiyat",net);
+
+  const net=control("number","Net fiyat",numberInput(product.gross===null?null:product.gross-product.discount),v=>{
+   const amount=receiptCents(v);
+   if(amount===null){product.gross=null;product.unitPrice=null;}
+   else {
+    product.gross=amount+product.discount;
+    product.unitPrice=product.quantity>0?product.gross/product.quantity:null;
+   }
+   gross.value=numberInput(product.gross);
+   rate.value=rateInput(product.unitPrice);
+  });
+  net.className="receipt-product-net";
+  const allocatedNet=document.createElement("small");
+  allocatedNet.className="receipt-allocated-net";
+  append("Net fiyat",net,allocatedNet);
   const del=document.createElement("button");
   del.type="button";del.className="ghost icon-action";del.setAttribute("aria-label","Ürünü kaldır");
   del.innerHTML='<svg aria-hidden="true"><use href="#icon-trash"/></svg>';
   del.onclick=()=>{
+   suggestions=[];
    products=products.filter(p=>p.id!==product.id);
    for(const adjustment of discounts){
     if(adjustment.productId===product.id)delete adjustment.productId;
@@ -84,7 +121,7 @@ function draw(){
   for(const product of products)select.add(new Option(product.name||"Adsız ürün",String(product.id)));
   select.add(new Option("Bilgi satırı olarak işaretle","ignore"));
   select.value=discount.target||"";
-  select.onchange=()=>{discount.target=select.value;check();};
+  select.onchange=()=>{suggestions=[];q("receiptReviewConfirm").checked=false;discount.target=select.value;check();};
   label.append(select);
   section.append(label);
  }
@@ -98,13 +135,39 @@ function check(){
   if(!row)continue;
   row.querySelector(".receipt-original").textContent=product.discount>0?displayCents(product.gross):"";
   row.querySelector(".receipt-saving").textContent=product.discount>0?"−"+displayCents(product.discount):"";
-  row.querySelector(".receipt-product-net").textContent=displayCents(product.net);
+  const net=row.querySelector(".receipt-product-net");
+  const draft=products.find(item=>item.id===product.id);
+  const itemNet=draft.gross===null?null:draft.gross-draft.discount;
+  if(document.activeElement!==net)net.value=numberInput(itemNet);
+  row.querySelector(".receipt-allocated-net").textContent=itemNet!==null&&itemNet!==product.net?"Dağıtım sonrası "+displayCents(product.net):"";
  }
  q("receiptGross").textContent=displayCents(summary.gross);
  q("receiptSaved").textContent=displayCents(summary.discount);
  q("receiptNet").textContent=displayCents(summary.net);
  q("receiptPercent").textContent=new Intl.NumberFormat("tr-TR",{style:"percent",maximumFractionDigits:1}).format(summary.percent/100);
+
+ q("receiptDifference").textContent=total===null?"—":displayCents(total-summary.net);
+ const options=q("receiptSuggestions");
+ options.replaceChildren();
+ for(const [index,option] of suggestions.entries()){
+  const button=document.createElement("button");
+  button.type="button";
+  const changed=option.products.filter((row,i)=>row.gross!==products[i]?.gross);
+  const details=changed.map(row=>row.name+" "+row.quantity+" × "+displayCents(row.unitPrice)+" = "+displayCents(row.gross));
+  const ignored=option.discounts.filter(d=>d.target==="ignore"&&d.basket);
+  if(ignored.length)details.push("Bilgi satırı: "+ignored.map(d=>d.label+" "+displayCents(d.cents)).join(", "));
+  button.textContent=(index+1)+". "+(details.join(" · ")||"Mevcut hesap");
+  button.onclick=()=>{
+   products=option.products.map(row=>({...row}));
+   discounts=option.discounts.map(item=>({...item}));
+   suggestions=[];
+   q("receiptReviewConfirm").checked=false;
+   draw();
+  };
+  options.append(button);
+ }
  const problems=[];
+ if(suggestions.length)problems.push("Fişle eşleşen hesap önerilerini karşılaştır.");
  if(!products.length)problems.push("Fiş ürünlerini ekle veya fişi yeniden oku.");
  if(products.some(p=>!p.name.trim()||!p.category.trim()||p.category.trim()===TRANSFER_CAT||
     !Number.isSafeInteger(p.gross)||p.gross<=0||!Number.isSafeInteger(p.discount)||p.discount<0||p.discount>p.gross||!(p.quantity>0))){
@@ -132,7 +195,7 @@ function check(){
 function applyText(){
  const known=learned();
  const parsed=parseReceipt(q("receiptText").value,name=>category(name,known));
- products=parsed.products;discounts=parsed.discounts;warnings=parsed.issues;printedDiscount=parsed.printedDiscount;
+ products=parsed.products;discounts=parsed.discounts;suggestions=parsed.suggestions;warnings=parsed.issues;printedDiscount=parsed.printedDiscount;
  nextId=products.length+1;
  q("receiptTotal").value=numberInput(parsed.total);
  if(parsed.store)q("receiptStore").value=parsed.store;
@@ -188,7 +251,7 @@ function openReceipt(){
  owner=currentUser?.id;fileVersion++;ocrConfidence=null;
  const knownNames=new Set(FinanceRecords.list("receipt").flatMap(r=>r.value.lines.map(line=>line.catalogName||line.name)));
  q("receiptKnownProducts").replaceChildren(...[...knownNames].slice(-250).map(name=>new Option(name)));
- products=[];discounts=[];warnings=[];printedDiscount=null;nextId=1;source=null;corners=[];turns=0;selecting=false;
+ products=[];discounts=[];suggestions=[];warnings=[];printedDiscount=null;nextId=1;source=null;corners=[];turns=0;selecting=false;
  for(const id of ["receiptFile","receiptText","receiptTotal","receiptDate","receiptStore","receiptAccount"])q(id).value="";
  q("receiptKeepPhoto").checked=false;q("receiptReviewConfirm").checked=false;
  q("receiptTextPanel").open=false;q("receiptMode").value="contrast";
@@ -199,8 +262,9 @@ q("receiptOpen").onclick=openReceipt;
 q("receiptScanShortcut").onclick=openReceipt;
 q("receiptClose").onclick=()=>{if(!busy)q("receiptDialog").close();};
 q("receiptDialog").addEventListener("cancel",event=>{if(busy)event.preventDefault();});
-for(const id of ["receiptTotal","receiptStore","receiptAccount","receiptDate","receiptReviewConfirm"])q(id).oninput=check;
+for(const id of ["receiptTotal","receiptStore","receiptAccount","receiptDate","receiptReviewConfirm"])q(id).oninput=()=>{if(id==="receiptTotal"){suggestions=[];q("receiptReviewConfirm").checked=false;}check();};
 q("receiptAdd").onclick=()=>{
+ suggestions=[];
  products.push({id:nextId++,name:"",gross:null,discount:0,category:"Market",quantity:1,unit:"adet",unitPrice:null});
  draw();q("receiptRows").lastElementChild.querySelector("input").focus();
 };
@@ -225,31 +289,19 @@ q("receiptScan").onclick=async()=>{
  let worker;
  try{
   status("Türkçe OCR hazırlanıyor…");
-  const image=enhanceReceipt(rectifyReceipt(rotated,corners),q("receiptMode").value);
+  const image=rectifyReceipt(rotated,corners);
   await loadTesseract();
   worker=await Tesseract.createWorker("tur+eng",1,{logger:data=>{
    if(allowed()&&data.status==="recognizing text")status("Fiş okunuyor · %"+Math.round(data.progress*100));
   }});
-  await worker.setParameters({tessedit_pageseg_mode:Tesseract.PSM.SINGLE_BLOCK,preserve_interword_spaces:"1"});
-  let result=await worker.recognize(image);
-  const orientationScore=reply=>{
-   const parsed=parseReceipt(reply.data.text),summary=receiptSummary(parsed.products,parsed.discounts,parsed.total);
-   return (summary.valid?150:0)+(parsed.total!==null?25:0)+(parsed.date?10:0)+
-    Math.min(20,parsed.products.length)+(Number(reply.data.confidence)||0);
-  };
-  if(q("receiptOrient").checked&&allowed()&&orientationScore(result)<220){
-   for(const turn of [2,1,3]){
-    if(!allowed())return;
-    const candidate=await worker.recognize(rotateReceipt(image,turn));
-    if(orientationScore(candidate)>orientationScore(result))result=candidate;
-    if(orientationScore(result)>=220)break;
-   }
-  }
+  const result=await recognizeReceipt(worker,image,q("receiptMode").value,q("receiptOrient").checked,allowed);
+  if(!result)return;
   if(!allowed())return;
   ocrConfidence=Number.isFinite(result.data.confidence)?result.data.confidence:null;
   q("receiptText").value=result.data.text;applyText();
-  if(result.data.confidence<65){
-   warnings.push("Fotoğraftaki metin düşük güvenle okundu. Fişi ve eşleşen indirimleri kontrol et.");
+  if(result.disagreement)warnings.push("OCR geçişleri farklı ürün veya tutar okudu. Fotoğrafla karşılaştır.");
+  if(result.disagreement||result.data.confidence<65){
+   if(result.data.confidence<65)warnings.push("Fotoğraftaki metin düşük güvenle okundu. Fişi ve eşleşen indirimleri kontrol et.");
    check();
   }
   status(result.data.confidence<65?"Okuma güveni düşük. Orijinal veya gölge azaltma seçeneğini dene ve sonuçları karşılaştır.":"Okuma tamamlandı. Ürünleri fişle karşılaştır.");

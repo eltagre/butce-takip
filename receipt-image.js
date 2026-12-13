@@ -112,3 +112,28 @@ function receiptSharpness(source){
  }
  return count?sum/count:0;
 }
+
+async function recognizeReceipt(worker, source, preferred, autoOrient, active=()=>true){
+ const modes=[...new Set([preferred,"thermal","shadow","original"])];
+ const passes=modes.map(mode=>({turn:0,mode,psm:mode==="original"?"11":"6"}));
+ if(autoOrient)for(const turn of [2,1,3]){
+  for(const mode of new Set([preferred,"shadow","thermal"]))passes.push({turn,mode,psm:"6"});
+ }
+ let best=null;
+ const verified=new Set();
+ for(const {turn,mode,psm} of passes){
+  if(!active())return null;
+  await worker.setParameters({tessedit_pageseg_mode:psm,preserve_interword_spaces:"1"});
+  const result=await worker.recognize(enhanceReceipt(turn?rotateReceipt(source,turn):source,mode));
+  const parsed=parseReceipt(result.data.text);
+  const summary=receiptSummary(parsed.products,parsed.discounts,parsed.total);
+  const confidence=Number(result.data.confidence)||0;
+  const signature=JSON.stringify([parsed.total,parsed.products.map(p=>[receiptFold(p.name),p.quantity,p.gross,p.discount])]);
+  if(summary.valid)verified.add(signature);
+  const score=(summary.valid?130:parsed.suggestions.length?90:0)+(parsed.total!==null?25:0)+
+   Math.min(30,parsed.products.length*2)+confidence-parsed.issues.length*8;
+  if(!best||score>best.score)best={data:result.data,score};
+  if(summary.valid&&confidence>=90&&!parsed.issues.length&&!parsed.suggestions.length)break;
+ }
+ return {...best,disagreement:verified.size>1};
+}
