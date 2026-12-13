@@ -240,7 +240,7 @@ test("V9 activation removes obsolete Bütçem shell without clearing unrelated c
  await page.goto("./upgrade-probe");
  const old=await page.evaluate(async()=>{
   const scope=new URL("./",location.href).href;
-  const key="butcem-shell:"+scope+":9.0.1";
+  const key="butcem-shell:"+scope+":9.0.2";
   await caches.open(key);
   await caches.open("unrelated-test-cache");
   localStorage.setItem("butcem_v1",JSON.stringify({monthlyBudget:1234,transactions:[]}));
@@ -252,7 +252,7 @@ test("V9 activation removes obsolete Bütçem shell without clearing unrelated c
  const names=await page.evaluate(()=>caches.keys());
  expect(names).not.toContain(old);
  expect(names).toContain("unrelated-test-cache");
- expect(names.some(name=>name.endsWith(":9.0.2"))).toBe(true);
+ expect(names.some(name=>name.endsWith(":9.0.3"))).toBe(true);
  expect(await page.evaluate(()=>state.monthlyBudget)).toBe(1234);
 });
 
@@ -377,4 +377,50 @@ test("receipt proposals and quantity edits update cents and block mismatched sav
  await page.getByLabel("Net fiyat",{exact:true}).fill("89.50");
  await expect(page.locator("#receiptNet")).toContainText("89,50");
  await expect(page.locator("#receiptCommit")).toBeDisabled();
+});
+
+test("historical deposit comparison reports matched dates, maturity amounts and protects a real account rate",async({page})=>{
+ await page.goto("./");
+ await page.evaluate(()=>{
+  v8.btRows=[{symbol:"MEVDUAT",weight:100}];
+  v8.compare=[{name:"Altın",symbol:"GRAM"},{name:"Mevduat",symbol:"MEVDUAT"}];
+  const prices=[];
+  for(let day=Date.parse("2025-01-02");day<=Date.parse("2025-02-10");day+=86400000){
+   const date=new Date(day);
+   if(date.getUTCDay()>0&&date.getUTCDay()<6)prices.push([date.toISOString().slice(0,10),100+prices.length]);
+  }
+  v8Prices={GRAM:prices};
+  InvestmentData.depositHistory=async()=>({rates:{"TP.TRY.MT02":[
+   {date:"2024-12-27",publishedAt:"2025-01-02T17:00:00+03:00",rate:40},
+   {date:"2025-01-24",publishedAt:"2025-01-30T17:00:00+03:00",rate:45},
+   {date:"2025-01-31",publishedAt:"2025-02-06T17:00:00+03:00",rate:45},
+   {date:"2025-02-07",publishedAt:"2025-02-13T17:00:00+03:00",rate:45},
+   {date:today(),publishedAt:new Date(Date.now()-3600000).toISOString(),rate:43.73},
+   {date:InvestmentEngine.addDays(today(),-7),publishedAt:new Date(Date.now()-3600000).toISOString(),rate:43.73}
+  ]},fetchedAt:new Date().toISOString(),latest:"2025-02-07",cache:{hit:false}});
+  const prefs=v5GetPrefs();if(!prefs.modules.includes("compare"))prefs.modules.push("compare");
+  v5SetPrefs(prefs);v86Apply();v5Show("assets");v8OpenTab("backtest");
+ });
+ await page.locator("#v8BtStart").fill("2025-01-02");
+ await page.locator("#v8BtEnd").fill("2025-02-10");
+ await page.locator("#investmentManualTry").check();
+ await expect(page.locator("#investmentDepositRateMode")).toHaveValue("evds");
+ await page.locator("#v8RunBacktest").click();
+ await expect(page.locator("#investmentBacktestPeriods summary")).toContainText("2 vade");
+ await page.locator("#investmentBacktestPeriods summary").click();
+ await expect(page.locator("#investmentBacktestPeriods tbody")).toContainText("TP.TRY.MT02");
+ await expect(page.locator("#investmentBacktestPeriods tbody")).toContainText("Tahmini");
+ const backtestValue=await page.locator("#v8BtStats .v8-stat").first().locator("strong").textContent();
+ await page.locator('[data-v8tab="compare"]').click();
+ await expect(page.locator("#investmentCompareDepositSettings #investmentDepositRateMode")).toHaveValue("evds");
+ await page.locator("#v8RunCompare").click();
+ await expect(page.locator("#v8CompareTable tbody tr").last()).toContainText(backtestValue);
+ const chart=page.locator("#v8CompareChart svg");
+ await chart.focus();await chart.press("End");
+ await expect(page.locator("#v8CompareChart [data-axis=date]")).toHaveText("10/02/2025");
+ await page.evaluate(()=>{v8OpenAsset();const type=document.getElementById("v8AssetType");type.value="deposit";type.dispatchEvent(new Event("change"));});
+ await page.locator("#depositAnnual").fill("25");
+ await page.locator("#depositTcmbFetch").click();
+ await expect(page.locator("#depositTcmbStatus")).toContainText("43,73");
+ await expect(page.locator("#depositAnnual")).toHaveValue("25");
 });

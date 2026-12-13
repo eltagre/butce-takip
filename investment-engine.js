@@ -46,46 +46,142 @@ const InvestmentEngine=(()=>{
   }
   return {periods,total:(balance+paid)/100};
  }
- function simulateDeposit({start,end,capital,contribution=0,frequency="none",fee=0,inflation=null,annual,tax,days,renewal=annual,compound=true}){
-  if(!date(start)||!date(end)||start>=end||![capital,contribution,fee].every(Number.isFinite)||capital<=0||contribution<0||fee<0||fee>=1||
+ const addDays=(day,days)=>new Date(stamp(day)+days*DAY).toISOString().slice(0,10);
+ function addMonths(day,months){
+  const base=new Date(stamp(day)),original=base.getUTCDate();
+  base.setUTCDate(1);
+  base.setUTCMonth(base.getUTCMonth()+months);
+  const last=new Date(Date.UTC(base.getUTCFullYear(),base.getUTCMonth()+1,0)).getUTCDate();
+  base.setUTCDate(Math.min(original,last));
+  return base.toISOString().slice(0,10);
+ }
+ const validTerm=days=>Number.isInteger(days)&&days>=1&&days<=3650;
+ function depositSeries(start,days){
+  if(!date(start)||!validTerm(days))throw Error("Mevduat vadesi 1–3650 gün olmalı.");
+  const end=addDays(start,days);
+  const index=[1,3,6,12].findIndex(months=>end<=addMonths(start,months));
+  return "TP.TRY.MT0"+(index===-1?5:index+1);
+ }
+
+ // GİB Geçici 67 rehberi. Standart TL vadeli mevduat, açılış/yenileme tarihine göre.
+ const taxSchedule=[
+  ["2013-01-02",[.15,.12,.10]], ["2020-09-30",[.05,.03,0]],
+  ["2024-05-01",[.075,.05,.025]], ["2024-11-01",[.10,.075,.05]],
+  ["2025-02-01",[.15,.12,.10]], ["2025-07-09",[.175,.15,.10]]
+ ];
+ function depositTax(start,days){
+  if(!date(start)||!validTerm(days))throw Error("Stopaj için geçerli açılış tarihi ve vade gerekli.");
+  const rule=taxSchedule.findLast(([day])=>day<=start);
+  if(!rule)throw Error("Bu tarih için doğrulanmış TL mevduat stopaj oranı yok. Manuel stopaj seç.");
+  const end=addDays(start,days);
+  return rule[1][end<=addMonths(start,6)?0:end<=addMonths(start,12)?1:2];
+ }
+ function depositQuote(history,code,day,asOf=day+"T23:59:59+03:00"){
+  const cutoff=Date.parse(asOf);
+  if(!date(day)||!Number.isFinite(cutoff))return null;
+  const values=history?.[code]||[];
+  // EVDS observations are dated by reference period. Only calendar-verified publications qualify.
+  const quote=values.filter(row=>date(row.date)&&row.date<=day&&
+   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(row.publishedAt)&&
+   Date.parse(row.publishedAt)>stamp(row.date)&&Date.parse(row.publishedAt)<=cutoff&&
+   Number.isFinite(row.rate)&&row.rate>=0).reduce((latest,row)=>!latest||row.date>latest.date?row:latest,null);
+  return quote&&(stamp(day)-stamp(quote.date))/DAY<=24?quote:null;
+ }
+ function simulateDeposit({start,end,capital,contribution=0,frequency="none",fee=0,inflation=null,
+   rateMode="manual",taxMode="manual",annual,tax,days,contributionDays=days,renewal=annual,
+   rateChanges=[],history,compound=true,basis=365,flowDates=null,valuationDates=null}){
+  if(!date(start)||!date(end)||start>=end||![capital,contribution,fee].every(Number.isFinite)||capital<=0||contribution<0||
+   fee<0||fee>=1||!validTerm(days)||!validTerm(contributionDays)||![360,365,366].includes(basis)||
+   !["manual","evds"].includes(rateMode)||!["manual","historical"].includes(taxMode)||
+   rateMode==="manual"&&(![annual,renewal].every(r=>Number.isFinite(r)&&r>=0)||
+    rateChanges.some(r=>!date(r.date)||!Number.isFinite(r.rate)||r.rate<0)||
+    new Set(rateChanges.map(r=>r.date)).size!==rateChanges.length)||
+   taxMode==="manual"&&(!Number.isFinite(tax)||tax<0||tax>1)||
    inflation!==null&&(!Number.isFinite(inflation)||inflation<=-1))throw Error("Mevduat senaryosu girdilerini kontrol et.");
-  const duration=Math.round((stamp(end)-stamp(start))/DAY);
+  const duration=(stamp(end)-stamp(start))/DAY;
   if(duration>7306)throw Error("Mevduat senaryosu en fazla 20 yıl olabilir.");
-  const vintages=[],points=[],books=new Map();
-  const params={annual,tax,days,renewal,compound};
+  if(duration/days+(frequency==="monthly"&&contribution>0?duration**2/(50*contributionDays):0)>120000)
+   throw Error("Bu tarih ve katkı aralığı çok fazla vade üretiyor. Daha kısa aralık seç.");
+  const changes=[...rateChanges].sort((a,b)=>a.date.localeCompare(b.date));
+  const vintages=[],points=[],periods=[];
+  const contributions=flowDates&&new Set(flowDates), samples=valuationDates&&new Set(valuationDates);
   let prior=null,invested=0,fees=0,lastMonth="",factor=1,peak=1,mdd=0;
-  function book(principal){
-   if(books.has(principal))return books.get(principal);
-   deposit({...params,principal});
-   const balances=[{balance:cents(principal),cash:0}];
-   for(let i=0;i<Math.floor(duration/days);i++){
-    const old=balances.at(-1),gross=Math.round(old.balance*(i?renewal:annual)*days/365),net=gross-Math.round(gross*tax);
-    balances.push(compound?{balance:old.balance+net,cash:old.cash}:{balance:old.balance,cash:old.cash+net});
-   }
-   books.set(principal,balances);return balances;
+  function open(vintage,day){
+   const series=rateMode==="evds"?depositSeries(day,vintage.days):null;
+   const quote=series?depositQuote(history,series,day):null;
+   if(series&&!quote)throw Error(day+" için yayımlanmış güncel TCMB faizi bulunamadı ("+series+").");
+   const manual=changes.findLast(r=>r.date<=day)?.rate??(vintage.cycle?renewal:annual);
+   const rate=quote?quote.rate/100:manual;
+   const withheld=taxMode==="historical"?depositTax(day,vintage.days):tax;
+   // EVDS is annual effective. Convert once to a locked period rate before prorating accrued interest.
+   const fraction=quote?Math.expm1(Math.log1p(rate)*vintage.days/basis):rate*vintage.days/basis;
+   vintage.term={start:day,end:addDays(day,vintage.days),series,quote,rate,withheld,fraction,principal:vintage.balance};
   }
+  function amounts(vintage,elapsed){
+   const {term,days}=vintage;
+   const gross=Math.round(term.principal*term.fraction*elapsed/days),tax=Math.round(gross*term.withheld);
+   return {gross,tax,net:gross-tax};
+  }
+  function record(vintage,interest,estimated,asOf){
+   const {term,id}=vintage;
+   periods.push({id,start:term.start,end:term.end,asOf,estimate:estimated,series:term.series,
+    reference:term.quote?.date??null,publishedAt:term.quote?.publishedAt??null,rate:term.rate,
+    taxRate:term.withheld,principal:term.principal/100,gross:interest.gross/100,tax:interest.tax/100,
+    net:interest.net/100,balance:(compound?term.principal+interest.net:term.principal)/100});
+  }
+  let realized=0,estimated=0;
   for(let age=0;age<=duration;age++){
-   const day=new Date(stamp(start)+age*DAY).toISOString().slice(0,10),month=day.slice(0,7);
-   const flow=age===0?cents(capital):frequency==="monthly"&&month!==lastMonth?cents(contribution):0;
+   const day=addDays(start,age),month=day.slice(0,7);
+   const flow=age===0?cents(capital):frequency==="monthly"&&
+    (contributions?contributions.has(day):month!==lastMonth)?cents(contribution):0;
    if(flow){
     const principal=Math.round(flow*(1-fee));invested+=flow;fees+=flow-principal;
-    vintages.push({start:age,balances:book(principal/100)});
+    const vintage={id:vintages.length+1,balance:principal,cash:0,days:age===0?days:contributionDays,cycle:0};
+    if(day<end)open(vintage,day);
+    vintages.push(vintage);
    }
-   const value=vintages.reduce((sum,item)=>{
-    const period=Math.floor((age-item.start)/days),part=(age-item.start)%days,base=item.balances[period];
-    const gross=Math.round(base.balance*(period?renewal:annual)*part/365);
-    return sum+base.balance+base.cash+gross-Math.round(gross*tax);
-   },0);
+   estimated=0;
+   let value=0;
+   for(const vintage of vintages){
+    if(vintage.term?.end===day){
+     const interest=amounts(vintage,vintage.days);
+     record(vintage,interest,false,day);
+     realized+=interest.net;
+     if(compound)vintage.balance+=interest.net;else vintage.cash+=interest.net;
+     vintage.cycle++;
+     vintage.term=null;
+     if(day<end)open(vintage,day);
+    }
+    if(vintage.term){
+     const elapsed=(stamp(day)-stamp(vintage.term.start))/DAY;
+     const interest=amounts(vintage,elapsed);
+     estimated+=interest.net;
+     if(day===end&&elapsed>0)record(vintage,interest,true,day);
+    }
+    value+=vintage.balance+vintage.cash;
+   }
+   value+=estimated;
    if(!Number.isSafeInteger(value))throw Error("Mevduat senaryosu hesaplama sınırını aşıyor.");
-   factor=prior>0?factor*(value-flow)/prior:value/invested;peak=Math.max(peak,factor);mdd=Math.min(mdd,factor/peak-1);
-   points.push({date:day,value:value/100,invested:invested/100,gain:(value-invested)/100,return:(value-invested)/invested,flow:flow/100,quotes:[]});
-   prior=value;lastMonth=month;
+   if(!samples||samples.has(day)){
+    factor=prior>0?factor*(value-flow)/prior:value/invested;peak=Math.max(peak,factor);mdd=Math.min(mdd,factor/peak-1);
+    points.push({date:day,value:value/100,invested:invested/100,gain:(value-invested)/100,return:(value-invested)/invested,flow:flow/100,quotes:[]});
+    prior=value;
+   }
+   lastMonth=month;
   }
   const last=points.at(-1);
   return {start,end,points,curve:points.map(p=>[p.date,p.value]),final:last.value,invested:last.invested,totalReturn:last.return,
-   twr:factor-1,cagr:factor**(365.2425/duration)-1,mdd,fees:fees/100,real:inflation===null?null:factor/(1+inflation)-1,hypothetical:true};
+   twr:factor-1,cagr:factor**(365.2425/duration)-1,mdd,fees:fees/100,real:inflation===null?null:factor/(1+inflation)-1,
+   hypothetical:true,rateMode,periods,estimatedInterest:estimated/100,realizedInterest:realized/100,settledValue:(cents(last.value)-estimated)/100};
  }
- function run({rows,history,start,end,capital,contribution=0,frequency="none",rebalance="none",fee=0,inflation=null,requireDaily=true}){
+ function calendar(histories,start,end,requireDaily=true){
+  const sets=histories.map(rows=>new Set(series(rows).filter(([day])=>day>=start&&day<=end).map(([day])=>day)));
+  const days=[...(sets[0]||[])].filter(day=>sets.every(set=>set.has(day)));
+  if(days.length<2||stamp(days[0])-stamp(start)>7*DAY||stamp(end)-stamp(days.at(-1))>7*DAY||
+   requireDaily&&days.some((day,i)=>i>0&&stamp(day)-stamp(days[i-1])>7*DAY))throw Error("Varlıklar için yeterli ortak işlem günü bulunamadı.");
+  return days;
+ }
+ function run({rows,history,start,end,capital,contribution=0,frequency="none",rebalance="none",fee=0,inflation=null,requireDaily=true,valuationDates=null}){
   if(!date(start)||!date(end)||start>=end)throw Error("Başlangıç ve bitiş tarihlerini kontrol et.");
   if(![capital,contribution,fee].every(Number.isFinite)||capital<=0||contribution<0||fee<0||fee>=1||
     (inflation!==null&&(!Number.isFinite(inflation)||inflation<=-1)))throw Error("Sermaye, katkı, komisyon veya TÜFE geçersiz.");
@@ -98,7 +194,7 @@ const InvestmentEngine=(()=>{
   const totalWeight=[...weights.values()].reduce((a,b)=>a+b,0);
   const symbols=[...weights.keys()];
   const maps=symbols.map(symbol=>new Map(series(history[symbol]).filter(([day])=>day>=start&&day<=end).map(r=>[r[0],r])));
-  const dates=[...maps[0].keys()].filter(day=>maps.every(m=>m.has(day)));
+  const dates=(valuationDates||[...maps[0].keys()]).filter(day=>maps.every(m=>m.has(day)));
   if(dates.length<2||stamp(dates[0])-stamp(start)>7*DAY||stamp(end)-stamp(dates.at(-1))>7*DAY)
    throw Error("Seçilen dönemin uçlarında yeterli ortak fiyat yok.");
   if(requireDaily&&dates.some((day,i)=>i&&stamp(day)-stamp(dates[i-1])>7*DAY))throw Error("Ortak fiyat geçmişinde 7 günü aşan boşluk var.");
@@ -134,6 +230,6 @@ const InvestmentEngine=(()=>{
    totalReturn:last.return,cagr:factor**(365.2425/elapsed)-1,mdd,twr:factor-1,fees:Math.round(fees)/100,
    real:inflation===null?null:factor/(1+inflation)-1};
  }
- return {date,series,atOrBefore,toTry,deposit,simulateDeposit,run,GRAMS};
+ return {date,series,atOrBefore,toTry,deposit,simulateDeposit,depositSeries,depositTax,depositQuote,addDays,calendar,run,GRAMS};
 })();
 if(typeof module!=="undefined")module.exports=InvestmentEngine;

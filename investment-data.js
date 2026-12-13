@@ -43,5 +43,13 @@ const InvestmentData=(()=>{
   }
   return book;
  }
- return {prepare,normalize};
+
+ async function depositHistory(start,end){
+  if(!InvestmentEngine.date(start)||!InvestmentEngine.date(end)||start>end)throw Error("TCMB için geçerli tarih aralığı seç.");
+  const result=await v81Market("deposit_rates",{start_date:start,end_date:end},6*60*60*1000);
+  if(result.provider!=="tcmb-evds"||!result.data?.rates||!result.fetchedAt)throw Error("TCMB mevduat geçmişi doğrulanamadı.");
+  return {rates:result.data.rates,fetchedAt:result.fetchedAt,cache:result.cache,latest:result.data.latest,
+   modeledCalendar:result.data.modeledCalendar};
+ }
+ return {prepare,depositHistory,normalize};
 })();

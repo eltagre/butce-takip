@@ -2,6 +2,7 @@
 
 const InvestmentAssets=(()=>{
  const q=id=>document.getElementById(id),DAY=86400000;
+ let rateRequest=0;
  const fields=["Bank","Principal","Annual","Tax","Start","Days","Basis","Renew","Compound","Next"];
  function when(value){return Date.parse(value+"T00:00:00Z");}
  function estimate(d,day,currency){
@@ -26,6 +27,9 @@ const InvestmentAssets=(()=>{
   return d;
  }
  function open(asset){
+  rateRequest++;
+  q("depositTcmbStatus").textContent="";
+  q("depositTcmbFetch").disabled=false;
   CategoryCatalog.fillAssets(q("assetCategoryId"),asset?.categoryId||"");
   q("assetValuationMode").value=asset?.valuationMode||(asset?.type==="deposit"?"deposit":
    (!asset||["stock","etf","crypto","gold"].includes(asset.type)&&asset.symbol)?"auto":"manual");
@@ -61,6 +65,7 @@ const InvestmentAssets=(()=>{
   if(isDeposit)mode.value="deposit";else if(mode.value==="deposit")mode.value="manual";
   mode.disabled=isDeposit;
   q("depositFields").hidden=!isDeposit;
+  q("depositTcmbFetch").hidden=q("v8AssetCurrency").value!=="TRY";
   q("assetManualFields").hidden=isDeposit||mode.value==="auto";
   q("v8AssetPrice").required=!isDeposit;
   for(const id of ["v8AssetSymbol","v8AssetQty","v8AssetPrice","v8AssetCost","v8AssetPrev","v81AssetSearch"]){
@@ -106,7 +111,29 @@ const InvestmentAssets=(()=>{
   }
   return asset;
  }
+
+ async function showTcmbRate(){
+  const version=++rateRequest,button=q("depositTcmbFetch"),status=q("depositTcmbStatus");
+  const days=Number(q("depositDays").value),day=today();
+  button.disabled=true;status.textContent="TCMB ortalaması alınıyor…";
+  try{
+   const code=InvestmentEngine.depositSeries(day,days);
+   const market=await InvestmentData.depositHistory(day,day);
+   const quote=InvestmentEngine.depositQuote(market.rates,code,day,new Date().toISOString());
+   if(!quote)throw Error("Güncel yayımlanmış TCMB ortalaması bulunamadı.");
+   if(version!==rateRequest||days!==Number(q("depositDays").value)||q("v8AssetCurrency").value!=="TRY")return;
+   const rate=new Intl.NumberFormat("tr-TR",{maximumFractionDigits:3}).format(quote.rate);
+   status.textContent="TCMB EVDS "+code+" · %"+rate+" yıllık bileşik · Gözlem "+quote.date+" · Yayım "+quote.publishedAt.slice(0,10)+
+    " · Alınma "+new Date(market.fetchedAt).toLocaleString("tr-TR",{timeZone:"Europe/Istanbul"})+
+    (market.cache?.hit?" · Önbellek":"")+" · Sektör ortalaması. Banka garantili teklif değildir.";
+  }catch(error){if(version===rateRequest)status.textContent=error.message;}
+  finally{if(version===rateRequest)button.disabled=false;}
+ }
  function setup(){
+  q("depositTcmbFetch").onclick=showTcmbRate;
+  for(const field of [q("depositDays"),q("v8AssetCurrency")])field.addEventListener("input",()=>{
+   rateRequest++;q("depositTcmbStatus").textContent="";q("depositTcmbFetch").disabled=false;
+  });
   q("assetNewCategory").onclick=()=>CategoryCatalog.create("asset",q("assetCategoryId"));
   q("assetValuationMode").onchange=update;
   q("v8AssetCurrency").addEventListener("change",update);

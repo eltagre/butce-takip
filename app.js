@@ -603,7 +603,7 @@ function render(){
  filtered.forEach(t=>{let r=document.createElement("div");r.className="item v52-item v6-tappable";r.onclick=e=>{if(!e.target.closest("button"))openTxn(t.type,t)};let l=document.createElement("div");l.className="v52-item-main";let title=document.createElement("div"),meta=document.createElement("div");title.className="v52-item-title";title.textContent=t.description||t.category;meta.className="meta";meta.textContent=`${t.category} • ${t.date} • ${t.payment}`;l.append(title,meta);if(t.cardName){let pill=document.createElement("span");pill.className="v6-account-pill";pill.textContent=t.cardName;l.appendChild(pill)}let side=document.createElement("div");side.className="v52-item-side";let a=document.createElement("div");a.className="amount "+(budgetType(t)==="transfer"?"":t.type==="income"?"good":"bad");a.textContent=(t.type==="income"?"+":"-")+money(t.amount);let acts=document.createElement("div");acts.className="v52-actions";let edit=document.createElement("button");edit.className="ghost";edit.type="button";edit.textContent="Düzenle";edit.onclick=()=>openTxn(t.type,t);let del=document.createElement("button");del.className="ghost v52-delete";del.type="button";del.textContent="Sil";del.onclick=()=>deleteTransaction(t.id);acts.append(edit,del);side.append(a,acts);r.append(l,side);list.appendChild(r)});
 }
 if("serviceWorker"in navigator){
-  navigator.serviceWorker.register("sw.js?v=9.0.2").then(reg=>{
+  navigator.serviceWorker.register("sw.js?v=9.0.3").then(reg=>{
     reg.update().catch(()=>{});
     if(reg.waiting) reg.waiting.postMessage("SKIP_WAITING");
     reg.addEventListener("updatefound",()=>{
@@ -658,7 +658,7 @@ function v8FormatTryValue(val,measure=v8.measure){
  if(measure==="GOLD")return new Intl.NumberFormat("tr-TR",{maximumFractionDigits:1}).format(val/Math.max(.0001,Number(v8.rates.gramGold||1)))+" gr";
  return money(val);
 }
-function v8OpenTab(tab){const allowed=v86AllowedTabs();if(!allowed.includes(tab))tab=allowed[0];if(!tab)return;document.querySelectorAll("[data-v8tab]").forEach(b=>b.classList.toggle("active",b.dataset.v8tab===tab));document.querySelectorAll(".v8-panel").forEach(p=>p.classList.remove("active"));$("#v8"+tab.charAt(0).toUpperCase()+tab.slice(1)+"Panel")?.classList.add("active");if(tab==="simulation")FinanceUI.simulation();if(tab==="health")FinanceInsights.health();if(tab==="analysis")FinanceInsights.analysis();}
+function v8OpenTab(tab){const allowed=v86AllowedTabs();if(!allowed.includes(tab))tab=allowed[0];if(!tab)return;document.querySelectorAll("[data-v8tab]").forEach(b=>b.classList.toggle("active",b.dataset.v8tab===tab));document.querySelectorAll(".v8-panel").forEach(p=>p.classList.remove("active"));$("#v8"+tab.charAt(0).toUpperCase()+tab.slice(1)+"Panel")?.classList.add("active");if(tab==="backtest"||tab==="compare")$("#"+(tab==="compare"?"investmentCompareDepositSettings":"investmentBacktestSettings")).append($("#investmentDepositSettings"));if(tab==="simulation")FinanceUI.simulation();if(tab==="health")FinanceInsights.health();if(tab==="analysis")FinanceInsights.analysis();}
 function v8OpenAsset(id=""){v81PickedMarket=null;if($("#v81AssetSearch"))$("#v81AssetSearch").value="";if($("#v81SearchResults"))$("#v81SearchResults").style.display="none";if($("#v81AssetQuoteStatus"))$("#v81AssetQuoteStatus").textContent="";const a=v8.assets.find(x=>x.id===id);$("#v8AssetId").value=a?.id||"";$("#v8AssetTitle").textContent=a?"Varlığı düzenle":"Varlık ekle";$("#v8AssetName").value=a?.name||"";$("#v8AssetType").value=a?.type||"stock";$("#v8AssetSymbol").value=a?.symbol||"";$("#v8AssetQty").value=a?.qty??1;$("#v8AssetPrice").value=a?.price??"";$("#v8AssetCurrency").value=a?.currency||"TRY";$("#v8AssetCost").value=a?.cost??"";$("#v8AssetPrev").value=a?.prev??"";$("#v8AssetNote").value=a?.note||"";$("#v8DeleteAsset").style.display=a?"inline-block":"none";InvestmentAssets.open(a);$("#v8AssetDialog").showModal()}
 function v8Color(i){return `hsl(${(210+i*53)%360} 65% 55%)`}
 function v8WealthEstimateUSD(usd,scope){
@@ -857,8 +857,61 @@ function v8ShowBacktest(r){
  ["Komisyon",money(r.fees)],["Reel ZAG",investmentPercent(r.real)]].map(([label,value])=>
  '<div class="v8-stat"><span>'+label+'</span><strong>'+value+'</strong></div>').join("");
  v8DrawChart(r);
+ v8ShowDepositPeriods($("#investmentBacktestPeriods"),[{name:"Mevduat",result:r}]);
 }
 const investmentPercent=n=>Number.isFinite(n)?new Intl.NumberFormat("tr-TR",{style:"percent",maximumFractionDigits:2}).format(n):"—";
+
+function v8ShowDepositPeriods(container,scenarios){
+ container.replaceChildren();
+ for(const {name,result:r} of scenarios){
+  if(!r?.periods?.length)continue;
+  const panel=document.createElement("details"),label=document.createElement("summary");
+  label.textContent=name+" · "+r.periods.length+" vade";
+  const note=document.createElement("p");
+  note.textContent=(r.rateMode==="evds"?"TCMB EVDS · Son gözlem "+(r.market?.latest||"—")+
+   " · Veri alınma "+new Date(r.market.fetchedAt).toLocaleString("tr-TR",{timeZone:"Europe/Istanbul"})+
+   (r.market.cache?.hit?" · Önbellek":"")+
+   (r.market.modeledCalendar?" · Bazı eski yayım günleri TCMB yayımlama kuralından hesaplandı.":"")+
+   " · Sektör ortalaması. Banka garantili teklif değildir. ":"Manuel faiz senaryosu. ")+
+   "Tamamlanan net faiz "+money(r.realizedInterest)+" · Vadesi açık tahmini net faiz "+money(r.estimatedInterest)+
+   " · Tahmin hariç değer "+money(r.settledValue);
+  const wrap=document.createElement("div");wrap.className="v8-tablewrap";
+  const table=document.createElement("table");table.className="v8-table";
+  const header=table.createTHead().insertRow(),body=table.createTBody();
+  for(const name of ["Katkı","Başlangıç","Bitiş","Gözlem / yayım","Yıllık faiz","Brüt faiz","Stopaj","Net faiz","Yeni anapara","Durum"]){
+   const cell=document.createElement("th");cell.scope="col";cell.textContent=name;header.append(cell);
+  }
+
+  const pageStatus=document.createElement("span"),previous=document.createElement("button"),next=document.createElement("button");
+  pageStatus.setAttribute("role","status");
+  previous.type=next.type="button";previous.textContent="Önceki vadeler";next.textContent="Sonraki vadeler";
+  let page=0;
+  function showPage(){
+   body.replaceChildren();
+   const from=page*100,to=Math.min(from+100,r.periods.length);
+   for(const p of r.periods.slice(from,to)){
+    const row=body.insertRow(),source=p.series?p.series+" · "+p.reference+" / "+p.publishedAt.slice(0,10):"Manuel";
+    for(const value of [p.id,p.start,p.end,source,investmentPercent(p.rate),money(p.gross),
+     money(p.tax)+" ("+investmentPercent(p.taxRate)+")",money(p.net),money(p.balance),p.estimate?"Tahmini · "+p.asOf:"Tamamlandı"]){
+     row.insertCell().textContent=value;
+    }
+   }
+   previous.disabled=page===0;next.disabled=to===r.periods.length;
+   pageStatus.textContent=" "+(from+1)+"–"+to+" / "+r.periods.length+" ";
+  }
+  previous.onclick=()=>{page--;showPage();};next.onclick=()=>{page++;showPage();};
+  panel.addEventListener("toggle",()=>{if(panel.open&&!body.rows.length)showPage();});
+  wrap.append(table);panel.append(label,note,wrap);
+  if(r.periods.length>100)panel.append(previous,pageStatus,next);
+  container.append(panel);
+ }
+}
+function v8DepositChanges(value){
+ return value.trim().split(/\r?\n/).filter(line=>line.trim()).map(line=>{
+  const m=/^(\d{4}-\d{2}-\d{2})\s*=\s*(\d+(?:[,.]\d+)?)\s*$/.exec(line.trim());
+  return m?{date:m[1],rate:Number(m[2].replace(",","."))/100}:{date:null,rate:NaN};
+ });
+}
 function v8InvestmentOptions(){
  const value=id=>$("#"+id).value;
  return {start:value("v8BtStart"),end:value("v8BtEnd"),capital:Number(value("v8BtCapital")),
@@ -866,6 +919,9 @@ function v8InvestmentOptions(){
   fee:Number(value("investmentFee"))/100,inflation:value("investmentInflation")===""?null:Number(value("investmentInflation"))/100,
   allowLegacy:$("#investmentManualTry").checked,
   depositScenario:{
+   rateMode:value("investmentDepositRateMode"),taxMode:value("investmentDepositTaxMode"),
+   contributionDays:Number(value("investmentDepositContributionDays")||value("investmentDepositDays")),
+   rateChanges:v8DepositChanges(value("investmentDepositChanges")),
    annual:value("investmentDepositAnnual")===""?NaN:Number(value("investmentDepositAnnual"))/100,
    tax:value("investmentDepositTax")===""?NaN:Number(value("investmentDepositTax"))/100,
    days:Number(value("investmentDepositDays")),
@@ -877,21 +933,53 @@ async function v8InvestmentRun(rows,options){
  const symbols=rows.filter(row=>Number(row.weight)>0).map(row=>InvestmentData.normalize(row.symbol));
  if(symbols.includes("MEVDUAT")){
   if(symbols.some(s=>s!=="MEVDUAT"))throw Error("Vadeli mevduat varsayımını ayrı senaryo olarak çalıştır.");
-  return InvestmentEngine.simulateDeposit({...options,...options.depositScenario});
+
+  if(options.depositScenario.rateMode==="evds"&&options.end>today())throw Error("Otomatik TCMB faizi geçmiş tarihler için kullanılabilir.");
+  const market=options.depositScenario.rateMode==="evds"?await InvestmentData.depositHistory(options.start,options.end):null;
+  const r=InvestmentEngine.simulateDeposit({...options,...options.depositScenario,history:market?.rates});
+  return {...r,market};
  }
- const history=await InvestmentData.prepare(symbols,options.start,options.end,{manual:v8Prices,allowLegacy:options.allowLegacy});
+ const history=options.preparedHistory||await InvestmentData.prepare(symbols,options.start,options.end,{manual:v8Prices,allowLegacy:options.allowLegacy});
  const allManual=options.allowLegacy&&symbols.every(symbol=>Object.hasOwn(v8Prices,symbol));
  const r=InvestmentEngine.run({...options,rows,history,requireDaily:!allManual});
  // Manually entered inflation must describe the actual interval printed next to the result.
  return r;
 }
+
+function v8DepositFields(){
+ const manual=$("#investmentDepositRateMode").value==="manual";
+ for(const field of document.querySelectorAll("[data-manual-rate]"))field.hidden=!manual;
+ $("#investmentDepositManualTax").hidden=$("#investmentDepositTaxMode").value!=="manual";
+}
+for(const id of ["investmentDepositRateMode","investmentDepositTaxMode"])$("#"+id).addEventListener("change",v8DepositFields);
+v8DepositFields();
 async function v8RunInvestmentComparison(){
+
  const options=v8InvestmentOptions();
- const rows=[];
- for(const item of v8.compare){
-  try{rows.push({name:item.name||item.symbol,result:await v8InvestmentRun([{symbol:item.symbol,weight:100}],options)});}
-  catch(error){rows.push({name:item.name||item.symbol,error:error.message});}
+ const requested=v8.compare.map(item=>({name:item.name||item.symbol,symbol:InvestmentData.normalize(item.symbol)}));
+ const history=Object.create(null),errors=new Map();
+ for(const symbol of new Set(requested.map(item=>item.symbol))){
+  if(symbol==="MEVDUAT")continue;
+  try{Object.assign(history,await InvestmentData.prepare([symbol],options.start,options.end,{manual:v8Prices,allowLegacy:options.allowLegacy}));}
+  catch(error){errors.set(symbol,error.message);}
  }
+ if(Object.keys(history).length){
+  try{
+   const allManual=options.allowLegacy&&Object.keys(history).every(symbol=>Object.hasOwn(v8Prices,symbol));
+   const dates=InvestmentEngine.calendar(Object.values(history),options.start,options.end,!allManual);
+   options.start=dates[0];options.end=dates.at(-1);options.valuationDates=dates;
+   options.flowDates=dates.filter((day,i)=>i>0&&day.slice(0,7)!==dates[i-1].slice(0,7));
+   options.preparedHistory=history;
+  }catch(error){for(const item of requested)errors.set(item.symbol,error.message);}
+ }
+ const rows=[];
+ for(const item of requested){
+  try{
+   if(errors.has(item.symbol))throw Error(errors.get(item.symbol));
+   rows.push({name:item.name,result:await v8InvestmentRun([{symbol:item.symbol,weight:100}],options)});
+  }catch(error){rows.push({name:item.name,error:error.message});}
+ }
+ v8ShowDepositPeriods($("#investmentComparePeriods"),rows);
  $("#v8CompareTable").innerHTML='<table class="v8-table"><thead><tr><th>Senaryo</th><th>Fiyat tarihleri</th><th>Son değer</th><th>Anaparaya göre</th><th>Zaman ağırlıklı</th><th>Reel ZAG</th><th>Azami düşüş</th></tr></thead><tbody>'+
  rows.map(x=>x.error?'<tr><td>'+v51Esc(x.name)+'</td><td colspan="6">'+v51Esc(x.error)+'</td></tr>':
  '<tr><td>'+v51Esc(x.name)+'</td><td>'+x.result.start+' – '+x.result.end+(x.result.hypothetical?' · Varsayımsal':'')+'</td><td>'+money(x.result.final)+'</td><td>'+

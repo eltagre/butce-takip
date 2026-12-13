@@ -644,13 +644,18 @@ body[data-view="budget"] .v6-budget-only{display:block}
     <div><div class="v8-import"><strong>Otomatik geçmiş veri</strong><br>Sembolü yazıp backtest çalıştırman yeterli. Bütçem geçmiş günlük fiyatları API üzerinden çeker ve cihazda cache'ler.<div id="v81HistoryStatus" class="v81-status" style="margin-top:7px"></div><details style="margin-top:10px"><summary style="cursor:pointer">Gelişmiş: manuel CSV</summary><div style="margin-top:8px"><strong>Fiyat geçmişi yükle</strong><br>CSV formatı: <code>date,symbol,close</code><br>Örnek: <code>2025-01-02,QQQ,521.31</code><br>Aynı dosyada birden fazla sembol olabilir.<div class="actions" style="justify-content:flex-start"><label class="ghost" style="cursor:pointer;padding:9px 11px;border-radius:11px">CSV yükle<input id="v8PriceCsv" type="file" accept=".csv,text/csv" hidden></label><button id="v8ClearPrices" class="ghost" type="button">Veriyi temizle</button></div><div id="v8PriceInfo" class="v8-hint"></div></div></details></div></div>
     <div class="v8-formgrid"><div><label>Başlangıç</label><input id="v8BtStart" type="date"></div><div><label>Bitiş</label><input id="v8BtEnd" type="date"></div><div><label>Başlangıç sermayesi</label><input id="v8BtCapital" type="number" min="1" step="100" value="100000"></div><div><label>Periyodik ekleme</label><input id="v8BtContribution" type="number" min="0" step="100" value="0"></div><div><label>Ekleme sıklığı</label><select id="v8BtFrequency"><option value="none">Yok</option><option value="monthly">Aylık</option></select></div><div><label>Rebalance</label><select id="v8BtRebalance"><option value="none">Yok</option><option value="monthly">Aylık</option><option value="yearly">Yıllık</option></select></div></div>
    </div>
-   <details><summary>Varsayımsal TL mevduat karşılaştırması</summary><div class="v8-formgrid">
- <label>İlk yıllık brüt faiz (%)<input id="investmentDepositAnnual" type="number" min="0" step=".01"></label>
- <label>Stopaj (%)<input id="investmentDepositTax" type="number" min="0" max="100" step=".01"></label>
- <label>Yenileme vadesi (gün)<input id="investmentDepositDays" type="number" min="1" step="1" value="32"></label>
- <label>Yenileme faizi (%)<input id="investmentDepositRenewal" type="number" min="0" step=".01"></label>
- <label><input id="investmentDepositCompound" type="checkbox" style="width:auto" checked> Net faizi anaparaya ekle</label>
- </div><p class="small">Sembol olarak MEVDUAT gir. Varsayımsal 365 gün hesabı, katkıların ayrı vadeleri ve ilk vade sonrası yenileme kullanılır. Vade öncesi net faiz tahmindir, banka fiyatı veya tarihsel TCMB oranı değildir.</p></details>
+
+   <div id="investmentBacktestSettings"><details id="investmentDepositSettings"><summary>TL mevduat ayarları</summary><div class="v8-formgrid">
+ <label>Faiz modu<select id="investmentDepositRateMode"><option value="evds">TCMB tarihsel otomatik faiz</option><option value="manual">Manuel sabit veya değişken faiz</option></select></label>
+ <label data-manual-rate hidden>İlk yıllık brüt faiz (%)<input id="investmentDepositAnnual" type="number" min="0" step=".01"></label>
+ <label data-manual-rate hidden>Yenileme faizi (%)<input id="investmentDepositRenewal" type="number" min="0" step=".01" placeholder="Boşsa ilk oran"></label>
+ <label data-manual-rate hidden>Tarihli faiz değişiklikleri <textarea id="investmentDepositChanges" rows="3" placeholder="2025-07-01 = 42,50"></textarea></label>
+ <label>Stopaj modu<select id="investmentDepositTaxMode"><option value="historical">Tarihsel TL stopajı</option><option value="manual">Manuel stopaj</option></select></label>
+ <label id="investmentDepositManualTax" hidden>Stopaj (%)<input id="investmentDepositTax" type="number" min="0" max="100" step=".01"></label>
+ <label>Vade (gün)<input id="investmentDepositDays" type="number" min="1" max="3650" step="1" value="32" list="depositDayOptions"></label>
+ <label>Katkının ayrı vadesi (gün)<input id="investmentDepositContributionDays" type="number" min="1" max="3650" step="1" placeholder="Ana vade" list="depositDayOptions"></label>
+ <label><input id="investmentDepositCompound" type="checkbox" style="width:auto" checked> Net faizi yenilemede anaparaya ekle</label>
+ </div><p class="small">Mevduatı hesaplamak için MEVDUAT sembolünü gir. TCMB oranı bankacılık sektörü ortalamasıdır ve banka garantili faiz teklifi değildir. Yayımlanan yıllık bileşik oran vade getirisine çevrilir. Gün hesabı 365 gündür. Vade bitmeden görünen faiz tahminidir.</p></details></div>
  <div id="v8SharedAssumptions" class="v8-formgrid">
     <label>Alım ve dengeleme komisyonu (%)<input id="investmentFee" type="number" min="0" max="99" step=".01" value="0"></label>
     <label>Gerçek fiyat tarihleri arasındaki TÜFE farkı (%)<input id="investmentInflation" type="number" min="-99.99" step=".01" placeholder="İsteğe bağlı"></label>
@@ -659,13 +664,13 @@ body[data-view="budget"] .v6-budget-only{display:block}
    <div style="margin-top:12px"><div class="v8-cardhead"><strong>Backtest portföyü</strong><button id="v8AddBtRow" class="ghost v6-compactbtn" type="button">+ Sembol</button></div><div id="v8BtRows" class="v8-hypo"></div></div>
    <div class="actions"><button id="v8RunBacktest" class="primary" type="button">Backtest çalıştır</button></div>
   </div>
-  <div class="v8-card"><div class="v8-cardhead"><strong>Sonuç</strong><span id="v8BtRange" class="v7-chip">—</span></div><div id="v8BtStats" class="v8-statgrid"></div><div id="v8BtChart" class="v8-chart" style="margin-top:12px"><div class="v8-chart-empty">Sembol ve tarih aralığını belirleyip backtest çalıştır.</div></div></div>
+  <div class="v8-card"><div class="v8-cardhead"><strong>Sonuç</strong><span id="v8BtRange" class="v7-chip">—</span></div><div id="v8BtStats" class="v8-statgrid"></div><div id="investmentBacktestPeriods"></div><div id="v8BtChart" class="v8-chart" style="margin-top:12px"><div class="v8-chart-empty">Sembol ve tarih aralığını belirleyip backtest çalıştır.</div></div></div>
  </div>
 
  <div id="v8ComparePanel" class="v8-panel">
   <div id="financePropertyCompare" class="v8-card" hidden></div>
-  <div class="v8-card"><div class="v8-cardhead"><strong>Alternatif evrenler</strong><button id="v8AddCompare" class="ghost v6-compactbtn" type="button">+ Senaryo</button></div><div class="v8-warning">Aynı tarih aralığı ve aynı nakit akışlarıyla “hepsi QQQ olsaydı?”, “hepsi altın olsaydı?” gibi senaryoları karşılaştır. Backtest fiyat verisi burada da kullanılır.</div><div id="v8CompareRows" class="v8-benchmark-list" style="margin-top:12px"></div><div class="actions"><button id="v8RunCompare" class="primary" type="button">Karşılaştır</button></div></div>
-  <div class="v8-card"><div class="v8-cardhead"><strong>Karşılaştırma sonucu</strong><span class="v7-chip">Aynı başlangıç / nakit akışı</span></div><button id="investmentCompareSettings" type="button" class="ghost">Ortak backtest ayarları</button><div id="v8CompareTable" class="v8-tablewrap"></div><div id="v8CompareChart"></div></div>
+  <div class="v8-card"><div class="v8-cardhead"><strong>Alternatif evrenler</strong><button id="v8AddCompare" class="ghost v6-compactbtn" type="button">+ Senaryo</button></div><div class="v8-warning">Aynı tarih aralığı ve aynı nakit akışlarıyla “hepsi QQQ olsaydı?”, “hepsi altın olsaydı?” gibi senaryoları karşılaştır. Backtest fiyat verisi burada da kullanılır.</div><div id="investmentCompareDepositSettings"></div><div id="v8CompareRows" class="v8-benchmark-list" style="margin-top:12px"></div><div class="actions"><button id="v8RunCompare" class="primary" type="button">Karşılaştır</button></div></div>
+  <div class="v8-card"><div class="v8-cardhead"><strong>Karşılaştırma sonucu</strong><span class="v7-chip">Aynı başlangıç / nakit akışı</span></div><button id="investmentCompareSettings" type="button" class="ghost">Ortak backtest ayarları</button><div id="v8CompareTable" class="v8-tablewrap"></div><div id="v8CompareChart"></div><div id="investmentComparePeriods"></div></div>
  </div>
 </section>
 
@@ -707,7 +712,7 @@ body[data-view="budget"] .v6-budget-only{display:block}
  <label><input id="depositRenew" type="checkbox" style="width:auto"> Her vade sonunda yenile</label>
  <label><input id="depositCompound" type="checkbox" style="width:auto"> Net faiz anaparaya eklensin</label>
 </div><p class="small">Faiz vade sonunda ödenir. Stopajı bankanın para birimi ve vade koşullarına göre gir. Erken bozma ve banka yuvarlaması sonucu değiştirebilir.</p>
-<p id="depositResult" role="status"></p><button id="assetDepositRecord" type="button" class="ghost" hidden>Ödenen faizi gelir olarak kaydet</button></div>
+<button id="depositTcmbFetch" type="button" class="ghost">TCMB güncel ortalamasını getir</button><p id="depositTcmbStatus" role="status"></p><p id="depositResult" role="status"></p><button id="assetDepositRecord" type="button" class="ghost" hidden>Ödenen faizi gelir olarak kaydet</button></div>
 <details><summary>Manuel değer geçmişi</summary><ul id="assetValuationHistory"></ul><div id="assetValuationChart"></div></details>
 <div class="actions"><button id="v8DeleteAsset" class="ghost v7-danger" type="button" style="display:none">Sil</button><button class="ghost" type="button" onclick="document.querySelector('#v8AssetDialog').close()">Vazgeç</button><button class="primary">Kaydet</button></div>
 </form></dialog>
@@ -751,7 +756,7 @@ body[data-view="budget"] .v6-budget-only{display:block}
 <script src="vendor/supabase-2.119.2.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"></script>
 <script src="supabase-config.js?v=8.2"></script>
 
-<datalist id="customCategories-income"></datalist><datalist id="customCategories-expense"></datalist><script src="investment-assets.js?v=2"></script><script src="investment-categories.js?v=1"></script><script src="investment-engine.js?v=1"></script><script src="investment-data.js?v=1"></script><script src="investment-chart.js?v=1"></script><datalist id="stmtCategoryChoices"><option value="Hesaplar Arası Transfer"></option></datalist><script src="finance-math.js?v=9"></script><script src="finance-ui.js?v=9"></script><script src="finance-analysis.js?v=9"></script><script src="finance-insights.js?v=9"></script><script src="finance-records.js?v=9"></script><script src="finance-shopping.js?v=9"></script><script src="finance-shopping-ui.js?v=9"></script><script src="finance-planning.js?v=9"></script><script src="finance-planning-ui.js?v=9"></script><script src="finance-report.js?v=9"></script><script src="sync-merge.js?v=9"></script><script src="app.js?v=9.0.2"></script>
+<datalist id="customCategories-income"></datalist><datalist id="customCategories-expense"></datalist><script src="investment-assets.js?v=3"></script><script src="investment-categories.js?v=1"></script><script src="investment-engine.js?v=2"></script><script src="investment-data.js?v=2"></script><script src="investment-chart.js?v=1"></script><datalist id="stmtCategoryChoices"><option value="Hesaplar Arası Transfer"></option></datalist><script src="finance-math.js?v=9"></script><script src="finance-ui.js?v=9"></script><script src="finance-analysis.js?v=9"></script><script src="finance-insights.js?v=9"></script><script src="finance-records.js?v=9"></script><script src="finance-shopping.js?v=9"></script><script src="finance-shopping-ui.js?v=9"></script><script src="finance-planning.js?v=9"></script><script src="finance-planning-ui.js?v=9"></script><script src="finance-report.js?v=9"></script><script src="sync-merge.js?v=9"></script><script src="app.js?v=9.0.3"></script>
 <script src="statements.js?v=9-feedback"></script>
 <dialog id="financePlanDialog" class="fi-dialog"><header><h2>Ödeme ve gelir planı</h2><button type="button" class="ghost" onclick="this.closest('dialog').close()">Kapat</button></header><div id="financePlanContent"></div></dialog>
 <dialog id="financeReportDialog" class="fi-dialog"><header><h2>Aylık finans raporu</h2><button type="button" class="ghost" onclick="this.closest('dialog').close()">Kapat</button></header><div id="financeReportContent"></div></dialog>
