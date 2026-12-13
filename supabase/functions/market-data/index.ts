@@ -1,3 +1,4 @@
+import { benchmarkRange, investmentBenchmarks } from "./investment-benchmarks.mjs";
 import { evdsDeposits, evdsRows, validRange } from "./deposit-rates.mjs";
 
 const corsHeaders = {
@@ -87,8 +88,9 @@ Deno.serve(async (req) => {
       try { const data=await evdsInflation(start,end); return json({ok:true,provider:"tcmb-evds",action,data,fetchedAt:new Date().toISOString(),cache:{hit:false,stale:false,scope:"provider"}}); }
       catch(e){ return json({ok:false,error:e instanceof Error?e.message:String(e)},502); }
     }
-    if (action!=="deposit_rates" && !apiKey) return json({ ok:false, error:"TWELVE_DATA_API_KEY bulunamadı" }, 500);
-    if (!["quote","history","search","deposit_rates"].includes(action)) return json({ok:false,error:"Geçersiz action"},400);
+    const evdsAction=action==="deposit_rates"||action==="investment_benchmarks";
+    if (!evdsAction && !apiKey) return json({ ok:false, error:"TWELVE_DATA_API_KEY bulunamadı" }, 500);
+    if (!["quote","history","search","deposit_rates","investment_benchmarks"].includes(action)) return json({ok:false,error:"Geçersiz action"},400);
     if (!symbol) return json({ok:false,error:"Sembol gerekli"},400);
     if (!/^[A-Z0-9./:_ -]{1,40}$/.test(symbol)) return json({ok:false,error:"Geçersiz sembol"},400);
     if (!/^(1min|5min|15min|30min|45min|1h|2h|4h|8h|1day|1week|1month)$/.test(interval)) return json({ok:false,error:"Geçersiz interval"},400);
@@ -101,31 +103,32 @@ Deno.serve(async (req) => {
     }
     if (!(await rpc(`user:${userId}`, 60))) return json({ok:false,error:"Çok hızlı istek. Biraz sonra tekrar dene.",retryAfter:60},429,{"Retry-After":"60"});
 
-    if (action === "deposit_rates") {
+    if (evdsAction) {
+      const deposits=action==="deposit_rates";
       const today = new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Istanbul"}).format(new Date());
-      if (!validRange(startDate,endDate,today)) return json({ok:false,error:"TCMB tarih aralığı 2021 veya sonrasında ve bugünü aşmayacak şekilde seçilmeli."},400);
-      const cacheKey = "deposit_rates:v1|"+startDate+"|"+endDate;
+      if (!(deposits?validRange:benchmarkRange)(startDate,endDate,today)) return json({ok:false,error:"Geçerli bir geçmiş TCMB tarih aralığı seç."},400);
+      const cacheKey = action+":v1|"+startDate+"|"+endDate;
       const table = supabaseUrl+"/rest/v1/butcem_market_cache";
       const found=await fetch(table+"?cache_key=eq."+enc(cacheKey)+"&select=payload,expires_at&limit=1",{headers:restHeaders});
       const cached=found.ok?(await found.json())?.[0]:null;
       if(cached?.payload?.provider==="tcmb-evds"&&Date.parse(cached.expires_at)>Date.now()){
         return json({...cached.payload,cache:{hit:true,stale:false,scope:"shared",expiresAt:cached.expires_at}});
       }
-      if(!(await rpc("provider:evds-deposits",15)))return json({ok:false,error:"TCMB veri kotası dolu. Bir dakika sonra tekrar dene."},429,{"Retry-After":"60"});
+      if(!(await rpc("provider:evds:"+action,15)))return json({ok:false,error:"TCMB veri kotası dolu. Bir dakika sonra tekrar dene."},429,{"Retry-After":"60"});
       try{
-        const data=await evdsDeposits(startDate,endDate,Deno.env.get("EVDS_API_KEY"));
+        const data=await (deposits?evdsDeposits:investmentBenchmarks)(startDate,endDate,Deno.env.get("EVDS_API_KEY"));
         const fetchedAt=new Date().toISOString(),expiresAt=new Date(Date.now()+6*60*60*1000).toISOString();
         const payload={ok:true,provider:"tcmb-evds",action,data,fetchedAt};
-        const saved=await fetch(table+"?on_conflict=cache_key",{
+        const saved=(!("errors" in data)||Object.keys(data.errors).length===0)?await fetch(table+"?on_conflict=cache_key",{
           method:"POST",headers:{...restHeaders,"Prefer":"resolution=merge-duplicates"},
-          body:JSON.stringify({cache_key:cacheKey,action:"history",symbol:"TCMB.TRY.DEPOSIT",interval:"1week",outputsize:5000,
+          body:JSON.stringify({cache_key:cacheKey,action:"history",symbol:deposits?"TCMB.TRY.DEPOSIT":"TCMB.INVESTMENT",interval:deposits?"1week":"1day",outputsize:5000,
             payload,provider:"tcmb-evds",fetched_at:fetchedAt,expires_at:expiresAt,updated_at:fetchedAt})
-        });
-        if(!saved.ok)console.error("EVDS cache upsert failed",saved.status);
+        }):null;
+        if(saved&&!saved.ok)console.error("EVDS cache upsert failed",saved.status);
         return json({...payload,cache:{hit:false,stale:false,scope:"shared",expiresAt}});
       }catch(error){
-        console.error("EVDS deposit request failed",error instanceof Error?error.message:"Unknown error");
-        return json({ok:false,error:"TCMB mevduat verisi alınamadı ve geçerli önbellek yok."},502);
+        console.error("EVDS "+action+" request failed",error instanceof Error?error.message:"Unknown error");
+        return json({ok:false,error:(deposits?"TCMB mevduat verisi":"TCMB tarihsel ölçüt verisi")+" alınamadı ve geçerli önbellek yok."},502);
       }
     }
 

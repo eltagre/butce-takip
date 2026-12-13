@@ -603,7 +603,7 @@ function render(){
  filtered.forEach(t=>{let r=document.createElement("div");r.className="item v52-item v6-tappable";r.onclick=e=>{if(!e.target.closest("button"))openTxn(t.type,t)};let l=document.createElement("div");l.className="v52-item-main";let title=document.createElement("div"),meta=document.createElement("div");title.className="v52-item-title";title.textContent=t.description||t.category;meta.className="meta";meta.textContent=`${t.category} • ${t.date} • ${t.payment}`;l.append(title,meta);if(t.cardName){let pill=document.createElement("span");pill.className="v6-account-pill";pill.textContent=t.cardName;l.appendChild(pill)}let side=document.createElement("div");side.className="v52-item-side";let a=document.createElement("div");a.className="amount "+(budgetType(t)==="transfer"?"":t.type==="income"?"good":"bad");a.textContent=(t.type==="income"?"+":"-")+money(t.amount);let acts=document.createElement("div");acts.className="v52-actions";let edit=document.createElement("button");edit.className="ghost";edit.type="button";edit.textContent="Düzenle";edit.onclick=()=>openTxn(t.type,t);let del=document.createElement("button");del.className="ghost v52-delete";del.type="button";del.textContent="Sil";del.onclick=()=>deleteTransaction(t.id);acts.append(edit,del);side.append(a,acts);r.append(l,side);list.appendChild(r)});
 }
 if("serviceWorker"in navigator){
-  navigator.serviceWorker.register("sw.js?v=9.0.3").then(reg=>{
+  navigator.serviceWorker.register("sw.js?v=9.0.4").then(reg=>{
     reg.update().catch(()=>{});
     if(reg.waiting) reg.waiting.postMessage("SKIP_WAITING");
     reg.addEventListener("updatefound",()=>{
@@ -854,9 +854,10 @@ function v8ShowBacktest(r){
  $("#v8BtStats").innerHTML=[["Son değer",money(r.final)],["Yatırılan",money(r.invested)],["Net kazanç",money(r.final-r.invested)],
  ["Anaparaya göre",investmentPercent(r.totalReturn)],["Zaman ağırlıklı",investmentPercent(r.twr)],
  ["Yıllıklandırılmış ZAG",investmentPercent(r.cagr)],["ZAG azami düşüşü",investmentPercent(r.mdd)],
- ["Komisyon",money(r.fees)],["Reel ZAG",investmentPercent(r.real)]].map(([label,value])=>
+ ["Komisyon",money(r.fees)],["Reel zaman ağırlıklı getiri",investmentPercent(r.metrics?.real.twr)]].map(([label,value])=>
  '<div class="v8-stat"><span>'+label+'</span><strong>'+value+'</strong></div>').join("");
  v8DrawChart(r);
+ v8ShowInvestmentMetrics($("#investmentBacktestMetrics"),[{name:"Backtest portföyü",result:r}]);
  v8ShowDepositPeriods($("#investmentBacktestPeriods"),[{name:"Mevduat",result:r}]);
 }
 const investmentPercent=n=>Number.isFinite(n)?new Intl.NumberFormat("tr-TR",{style:"percent",maximumFractionDigits:2}).format(n):"—";
@@ -916,7 +917,7 @@ function v8InvestmentOptions(){
  const value=id=>$("#"+id).value;
  return {start:value("v8BtStart"),end:value("v8BtEnd"),capital:Number(value("v8BtCapital")),
   contribution:Number(value("v8BtContribution")),frequency:value("v8BtFrequency"),rebalance:value("v8BtRebalance"),
-  fee:Number(value("investmentFee"))/100,inflation:value("investmentInflation")===""?null:Number(value("investmentInflation"))/100,
+  fee:Number(value("investmentFee"))/100,
   allowLegacy:$("#investmentManualTry").checked,
   depositScenario:{
    rateMode:value("investmentDepositRateMode"),taxMode:value("investmentDepositTaxMode"),
@@ -929,7 +930,7 @@ function v8InvestmentOptions(){
    compound:$("#investmentDepositCompound").checked
   }};
 }
-async function v8InvestmentRun(rows,options){
+async function v8InvestmentCore(rows,options){
  const symbols=rows.filter(row=>Number(row.weight)>0).map(row=>InvestmentData.normalize(row.symbol));
  if(symbols.includes("MEVDUAT")){
   if(symbols.some(s=>s!=="MEVDUAT"))throw Error("Vadeli mevduat varsayımını ayrı senaryo olarak çalıştır.");
@@ -941,11 +942,64 @@ async function v8InvestmentRun(rows,options){
  }
  const history=options.preparedHistory||await InvestmentData.prepare(symbols,options.start,options.end,{manual:v8Prices,allowLegacy:options.allowLegacy});
  const allManual=options.allowLegacy&&symbols.every(symbol=>Object.hasOwn(v8Prices,symbol));
- const r=InvestmentEngine.run({...options,rows,history,requireDaily:!allManual});
- // Manually entered inflation must describe the actual interval printed next to the result.
- return r;
+ return InvestmentEngine.run({...options,rows,history,requireDaily:!allManual});
 }
 
+
+async function v8InvestmentRun(rows,options){
+ const result=await v8InvestmentCore(rows,options);
+ const benchmark=await (options.benchmark||InvestmentData.benchmarks(result.start,result.end));
+ return InvestmentEngine.measure(result,benchmark);
+}
+function v8ShowInvestmentMetrics(host,scenarios){
+ host.replaceChildren();
+ const number=new Intl.NumberFormat("tr-TR",{maximumFractionDigits:4});
+ const create=(tag,text)=>{
+  const element=document.createElement(tag);
+  if(text!==undefined)element.textContent=text;
+  return element;
+ };
+ const names={nominal:"TL",real:"TL",usd:"USD",gold:"g"};
+ const format=(value,unit)=>Number.isFinite(value)?(unit==="TL"?money(value):number.format(value)+" "+unit):"—";
+ for(const {name,result} of scenarios){
+  if(!result?.metrics)continue;
+  const heading=create("h3",name+" · "+result.start+" → "+result.end);
+  const wrap=create("div");wrap.className="v8-tablewrap";
+  const table=create("table");table.className="v8-table";
+  const header=table.createTHead().insertRow();
+  for(const title of ["Ölçü","Başlangıç değeri","Bitiş değeri","Toplam yatırılan anapara","Kâr / zarar","Basit anapara getirisi","Zaman ağırlıklı getiri"]){
+   const cell=create("th",title);cell.scope="col";header.append(cell);
+  }
+  const body=table.createTBody();
+  for(const [key,metric] of Object.entries(result.metrics)){
+   const row=body.insertRow(),unit=names[key];
+   for(const value of [metric.name,format(metric.start,unit),format(metric.end,unit),format(metric.invested,unit),
+    format(metric.gain,unit),investmentPercent(metric.simple),investmentPercent(metric.twr)])row.insertCell().textContent=value;
+  }
+  wrap.append(table);
+  const sources=create("ul");
+  for(const [key,label] of [["usd","USD/TRY değişimi"],["gold","Gram altın fiyat değişimi"],["cpi","Kümülatif TÜFE"]]){
+   const trend=result.changes[key],source=result.benchmarkSource[key];
+   const date=day=>key==="cpi"?day?.slice(0,7):day;
+   sources.append(create("li",label+" "+investmentPercent(trend.change)+
+    (source?" · "+source.label+(source.code?" ("+source.code+")":""):"")+
+    " · Gözlem "+(date(trend.start)||"—")+" → "+(date(trend.end)||"—")+
+    (result.benchmarkErrors[key]?" · "+result.benchmarkErrors[key]:trend.change===null?" · Dönem uçlarında gözlem eksik.":
+     trend.partial?" · Son yayımlanmış aya kadar.":"")));
+  }
+  const note=create("p","Her katkı, işlem günündeki kur ve gram altın fiyatı ile o ayın yayımlanmış TÜFE endeksi üzerinden çevrilir. "+
+   "Günlük ölçütlerde en fazla 7 gün geriye gidilir ve gözlem tarihi gösterilir. Reel TL başlangıç ayının alım gücüyle ifade edilir. "+
+   "Getiri grafiği nominal TL zaman ağırlıklı getirisini gösterir. "+
+   (result.benchmarkFetchedAt?"EVDS verisi "+new Date(result.benchmarkFetchedAt).toLocaleString("tr-TR",{timeZone:"Europe/Istanbul"})+" tarihinde alındı.":""));
+  for(const [id,title] of [["real","Reel TL"],["usd","USD"],["gold","Gram altın"]]){
+   const m=result.metrics[id];
+   if(m.end===null||m.invested===null||m.twr===null){
+    note.append(document.createTextNode(" "+title+" ölçüsünde eksik tarihsel veri olan sonuçlar boş bırakıldı."));
+   }
+  }
+  note.className="small";host.append(heading,wrap,sources,note);
+ }
+}
 function v8DepositFields(){
  const manual=$("#investmentDepositRateMode").value==="manual";
  for(const field of document.querySelectorAll("[data-manual-rate]"))field.hidden=!manual;
@@ -972,6 +1026,9 @@ async function v8RunInvestmentComparison(){
    options.preparedHistory=history;
   }catch(error){for(const item of requested)errors.set(item.symbol,error.message);}
  }
+ if(requested.some(item=>!errors.has(item.symbol))&&InvestmentEngine.date(options.start)&&InvestmentEngine.date(options.end)){
+  options.benchmark=InvestmentData.benchmarks(options.start,options.end);
+ }
  const rows=[];
  for(const item of requested){
   try{
@@ -980,10 +1037,11 @@ async function v8RunInvestmentComparison(){
   }catch(error){rows.push({name:item.name,error:error.message});}
  }
  v8ShowDepositPeriods($("#investmentComparePeriods"),rows);
+ v8ShowInvestmentMetrics($("#investmentCompareMetrics"),rows);
  $("#v8CompareTable").innerHTML='<table class="v8-table"><thead><tr><th>Senaryo</th><th>Fiyat tarihleri</th><th>Son değer</th><th>Anaparaya göre</th><th>Zaman ağırlıklı</th><th>Reel ZAG</th><th>Azami düşüş</th></tr></thead><tbody>'+
  rows.map(x=>x.error?'<tr><td>'+v51Esc(x.name)+'</td><td colspan="6">'+v51Esc(x.error)+'</td></tr>':
  '<tr><td>'+v51Esc(x.name)+'</td><td>'+x.result.start+' – '+x.result.end+(x.result.hypothetical?' · Varsayımsal':'')+'</td><td>'+money(x.result.final)+'</td><td>'+
- investmentPercent(x.result.totalReturn)+'</td><td>'+investmentPercent(x.result.twr)+'</td><td>'+investmentPercent(x.result.real)+'</td><td>'+
+ investmentPercent(x.result.totalReturn)+'</td><td>'+investmentPercent(x.result.twr)+'</td><td>'+investmentPercent(x.result.metrics?.real.twr)+'</td><td>'+
  investmentPercent(x.result.mdd)+'</td></tr>').join("")+'</tbody></table>';
  InvestmentChart.render($("#v8CompareChart"),rows.filter(x=>x.result));
 }

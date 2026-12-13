@@ -240,7 +240,7 @@ test("V9 activation removes obsolete Bütçem shell without clearing unrelated c
  await page.goto("./upgrade-probe");
  const old=await page.evaluate(async()=>{
   const scope=new URL("./",location.href).href;
-  const key="butcem-shell:"+scope+":9.0.2";
+  const key="butcem-shell:"+scope+":9.0.3";
   await caches.open(key);
   await caches.open("unrelated-test-cache");
   localStorage.setItem("butcem_v1",JSON.stringify({monthlyBudget:1234,transactions:[]}));
@@ -252,7 +252,7 @@ test("V9 activation removes obsolete Bütçem shell without clearing unrelated c
  const names=await page.evaluate(()=>caches.keys());
  expect(names).not.toContain(old);
  expect(names).toContain("unrelated-test-cache");
- expect(names.some(name=>name.endsWith(":9.0.3"))).toBe(true);
+ expect(names.some(name=>name.endsWith(":9.0.4"))).toBe(true);
  expect(await page.evaluate(()=>state.monthlyBudget)).toBe(1234);
 });
 
@@ -423,4 +423,44 @@ test("historical deposit comparison reports matched dates, maturity amounts and 
  await page.locator("#depositTcmbFetch").click();
  await expect(page.locator("#depositTcmbStatus")).toContainText("43,73");
  await expect(page.locator("#depositAnnual")).toHaveValue("25");
+});
+
+test("backtest and comparison share converted contribution values and chart controls",async({page})=>{
+ await page.goto("./");
+ await page.evaluate(()=>{
+  v8.btRows=[{symbol:"GRAM",weight:100}];
+  v8.compare=[{name:"Gram Altın",symbol:"GRAM"},{name:"Dolar",symbol:"USD"}];
+  const d=["2025-01-31","2025-02-03","2025-02-04"];
+  v8Prices={GRAM:d.map((day,i)=>[day,[100,110,121][i]]),USD:d.map((day,i)=>[day,[20,22,23][i]])};
+  InvestmentData.benchmarks=async()=>({
+   usd:d.map((day,i)=>[day,[20,22,24][i]]),gold:d.map((day,i)=>[day,[100,110,121][i]]),
+   cpi:[["2025-01-01",100],["2025-02-01",110]]
+  });
+  const prefs=v5GetPrefs();if(!prefs.modules.includes("compare"))prefs.modules.push("compare");
+  v5SetPrefs(prefs);v86Apply();v5Show("assets");v8OpenTab("backtest");
+ });
+ await page.locator("#v8BtStart").fill("2025-01-31");
+ await page.locator("#v8BtEnd").fill("2025-02-04");
+ await page.locator("#v8BtContribution").fill("10000");
+ await page.locator("#v8BtFrequency").selectOption("monthly");
+ await page.locator("#investmentManualTry").check();
+ await page.locator("#v8RunBacktest").click();
+ const bt=page.locator("#investmentBacktestMetrics tbody tr");
+ await expect(bt.nth(1)).toContainText("120.000,00");
+ await expect(bt.nth(2)).toContainText("5.500 USD");
+ await expect(bt.nth(3)).toContainText("1.090,9091 g");
+ const expected=await bt.allTextContents();
+ await page.locator("#v8BtChart").getByLabel("Grafik ölçüsü").selectOption("usd");
+ await expect(page.locator("#v8BtChart [data-axis=value]")).toHaveText("5.500 USD");
+ await page.locator('[data-v8tab="compare"]').click();
+ await page.locator("#v8RunCompare").click();
+ await expect(page.locator("#investmentCompareMetrics tbody tr")).toHaveCount(8);
+ expect((await page.locator("#investmentCompareMetrics tbody tr").allTextContents()).slice(0,4)).toEqual(expected);
+ const chart=page.locator("#v8CompareChart");
+ await chart.getByLabel("Grafik ölçüsü").selectOption("returns");
+ await expect(chart.locator("[data-axis=value]")).toContainText("21");
+ await chart.getByText("Dolar",{exact:true}).click();
+ await expect(chart.locator('[data-investment="Dolar"]')).toHaveCount(0);
+ await chart.getByLabel("Grafik ölçüsü").selectOption("gold");
+ await expect(chart.locator("[data-axis=value]")).toHaveText("1.090,91 g");
 });

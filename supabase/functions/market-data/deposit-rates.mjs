@@ -109,9 +109,9 @@ export function toDepositHistory(items,entries,padded,end,now){
  return {rates,latest,modeledCalendar};
 }
 
-async function publicDepositRows(start,end){
- const body={type:"json",series:depositCodes.join("-"),aggregationTypes:"avg-avg-avg-avg-avg",formulas:"0-0-0-0-0",
-  startDate:format(start),endDate:format(end),frequency:"3",decimalSeperator:".",decimal:"4",dateFormat:"0",
+export async function publicEvdsRows(codes,start,end,frequency,aggregation="last"){
+ const body={type:"json",series:codes.join("-"),aggregationTypes:codes.map(()=>aggregation).join("-"),formulas:codes.map(()=>"0").join("-"),
+  startDate:format(start),endDate:format(end),frequency,decimalSeperator:".",decimal:"4",dateFormat:"0",
   lang:"tr",yon:"ASC",sira:"",ozelFormuller:[],groupSeperator:true,isRaporSayfasi:true};
  const data=await responseJson(EVDS+"fe",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(body)});
  if(!Array.isArray(data?.items))throw Error("TCMB EVDS açık veri yanıtı doğrulanamadı.");
@@ -126,7 +126,7 @@ async function depositRows(start,end,key){
    // Fall back to the same series used by TCMB's public chart.
   }
  }
- return publicDepositRows(start,end);
+ return publicEvdsRows(depositCodes,start,end,"3","avg");
 }
 export async function evdsDeposits(start,end,key){
  const padded=addDays(start,-28),first=Math.max(2021,Number(padded.slice(0,4))),last=Number(end.slice(0,4));

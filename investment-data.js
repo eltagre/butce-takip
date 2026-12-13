@@ -51,5 +51,33 @@ const InvestmentData=(()=>{
   return {rates:result.data.rates,fetchedAt:result.fetchedAt,cache:result.cache,latest:result.data.latest,
    modeledCalendar:result.data.modeledCalendar};
  }
- return {prepare,depositHistory,normalize};
+
+ async function benchmarks(start,end){
+  const check=async(id,symbol,label)=>{
+   const book=await prepare([symbol],start,end);
+   if(!book[symbol]?.length)throw Error(label+" geçmişi yok.");
+   return {id,rows:book[symbol],label};
+  };
+  const [official,usd,gold]=await Promise.allSettled([
+   v81Market("investment_benchmarks",{start_date:start,end_date:end},6*60*60*1000),
+   check("usd","USD/TRY","Twelve Data · USD/TRY kapanışı"),
+   check("gold","GRAM","Twelve Data · XAU/USD × tarihli USD/TRY ÷ 31,1034768")
+  ]);
+  const data=official.status==="fulfilled"&&official.value.provider==="tcmb-evds"?official.value.data:null;
+  const result={...data,sources:{...data?.sources},errors:{...data?.errors},
+   fetchedAt:data?official.value.fetchedAt:null};
+  for(const response of [usd,gold]){
+   if(response.status!=="fulfilled")continue;
+   const {id,rows,label}=response.value;
+   if(!InvestmentEngine.atOrBefore(rows,start)||!InvestmentEngine.atOrBefore(rows,end))continue;
+   result[id]=rows;
+   result.sources[id]={label};
+   delete result.errors[id];
+  }
+  for(const [id,label] of [["usd","USD/TRY"],["gold","Gram altın"],["cpi","TÜFE"]]){
+   if(!result[id]?.length)result.errors[id]??=label+" için tarihsel veri alınamadı.";
+  }
+  return result;
+ }
+ return {prepare,depositHistory,benchmarks,normalize};
 })();

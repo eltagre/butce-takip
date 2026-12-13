@@ -230,6 +230,49 @@ const InvestmentEngine=(()=>{
    totalReturn:last.return,cagr:factor**(365.2425/elapsed)-1,mdd,twr:factor-1,fees:Math.round(fees)/100,
    real:inflation===null?null:factor/(1+inflation)-1};
  }
- return {date,series,atOrBefore,toTry,deposit,simulateDeposit,depositSeries,depositTax,depositQuote,addDays,calendar,run,GRAMS};
+
+ const measureModes={nominal:"Nominal TL",real:"Reel TL",usd:"USD",gold:"Gram altın"};
+ function measure(result,benchmark={}){
+  const histories=Object.fromEntries(["usd","gold","cpi"].map(key=>{
+   try{return [key,series(benchmark[key])];}catch{return [key,[]];}
+  }));
+  const months=new Map(histories.cpi.map(row=>[row[0].slice(0,7),row]));
+  const first=result.points[0],last=result.points.at(-1);
+  const origin=months.get(first.date.slice(0,7));
+  const quote=(key,day)=>key==="cpi"?months.get(day.slice(0,7)):atOrBefore(histories[key],day,7);
+  const metrics={};
+  for(const [mode,name] of Object.entries(measureModes)){
+   const key=mode==="real"?"cpi":mode;
+   let invested=0,prior=null,factor=1,completeFlows=true,completePath=true;
+   const points=result.points.map((p,index)=>{
+    const observed=mode==="nominal"?null:quote(key,p.date);
+    const scale=mode==="nominal"?1:mode==="real"&&origin&&observed?origin[1]/observed[1]:
+     mode!=="real"&&observed?1/observed[1]:null;
+    const flow=scale===null&&p.flow?null:p.flow*(scale??0);
+    if(flow===null)completeFlows=false;else invested+=flow;
+    const value=scale===null?null:p.value*scale;
+    if(value===null)completePath=false;
+    else if(index===0&&flow>0)factor=value/flow;
+    else if(prior>0&&flow!==null)factor*=(value-flow)/prior;
+    else completePath=false;
+    prior=value;
+    const gain=value===null||!completeFlows?null:value-invested;
+    return {...p,value,flow,invested:completeFlows?invested:null,gain,return:gain===null||!(invested>0)?null:gain/invested,
+     twr:completePath?factor-1:null,benchmarkDate:observed?.[0]||null};
+   });
+   const opening=points[0],closing=points.at(-1);
+   metrics[mode]={name,points,start:opening.value,end:closing.value,invested:closing.invested,
+    gain:closing.gain,simple:closing.return,twr:closing.twr};
+  }
+  const changes=Object.fromEntries(["usd","gold","cpi"].map(key=>{
+   const start=quote(key,first.date),exactEnd=quote(key,last.date);
+   const reported=key==="cpi"&&!exactEnd&&start?atOrBefore(histories.cpi,last.date,62):null;
+   const end=exactEnd||(reported&&reported[0]>=start[0]?reported:null);
+   return [key,{start:start?.[0]??null,end:end?.[0]??null,partial:!exactEnd&&Boolean(end),change:start&&end?end[1]/start[1]-1:null}];
+  }));
+  return {...result,metrics,changes,benchmarkSource:benchmark.sources||{},benchmarkErrors:benchmark.errors||{},
+   benchmarkFetchedAt:benchmark.fetchedAt||null};
+ }
+ return {measure,date,series,atOrBefore,toTry,deposit,simulateDeposit,depositSeries,depositTax,depositQuote,addDays,calendar,run,GRAMS};
 })();
 if(typeof module!=="undefined")module.exports=InvestmentEngine;
