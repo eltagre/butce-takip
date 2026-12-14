@@ -87,9 +87,19 @@ const InvestmentEngine=(()=>{
    Number.isFinite(row.rate)&&row.rate>=0).reduce((latest,row)=>!latest||row.date>latest.date?row:latest,null);
   return quote&&(stamp(day)-stamp(quote.date))/DAY<=24?quote:null;
  }
+
+ function cashFlowMap(cashFlows,start,end,allowed){
+  const map=new Map();
+  for(const {date:day,amount} of cashFlows){
+   if(!date(day)||day<=start||day>end||!Number.isFinite(amount)||amount===0||map.has(day)||allowed&&!allowed.has(day))
+    throw Error("Özel nakit akışı için dönem içinde geçerli ve benzersiz bir işlem günü seç.");
+   map.set(day,cents(amount));
+  }
+  return map;
+ }
  function simulateDeposit({start,end,capital,contribution=0,frequency="none",fee=0,inflation=null,
    rateMode="manual",taxMode="manual",annual,tax,days,contributionDays=days,renewal=annual,
-   rateChanges=[],history,compound=true,basis=365,flowDates=null,valuationDates=null}){
+   rateChanges=[],history,compound=true,basis=365,flowDates=null,valuationDates=null,cashFlows=[]}){
   if(!date(start)||!date(end)||start>=end||![capital,contribution,fee].every(Number.isFinite)||capital<=0||contribution<0||
    fee<0||fee>=1||!validTerm(days)||!validTerm(contributionDays)||![360,365,366].includes(basis)||
    !["manual","evds"].includes(rateMode)||!["manual","historical"].includes(taxMode)||
@@ -105,6 +115,8 @@ const InvestmentEngine=(()=>{
   const changes=[...rateChanges].sort((a,b)=>a.date.localeCompare(b.date));
   const vintages=[],points=[],periods=[];
   const contributions=flowDates&&new Set(flowDates), samples=valuationDates&&new Set(valuationDates);
+  const extraFlows=cashFlowMap(cashFlows,start,end,samples);
+  if([...extraFlows.values()].some(n=>n<0))throw Error("Mevduat çekimi için vade bozma ve banka koşulları gerekir. Bu senaryoda yalnız ek katkı kullanılabilir.");
   let prior=null,invested=0,fees=0,lastMonth="",factor=1,peak=1,mdd=0;
   function open(vintage,day){
    const series=rateMode==="evds"?depositSeries(day,vintage.days):null;
@@ -133,7 +145,7 @@ const InvestmentEngine=(()=>{
   for(let age=0;age<=duration;age++){
    const day=addDays(start,age),month=day.slice(0,7);
    const flow=age===0?cents(capital):frequency==="monthly"&&
-    (contributions?contributions.has(day):month!==lastMonth)?cents(contribution):0;
+    (contributions?contributions.has(day):month!==lastMonth)?cents(contribution)+(extraFlows.get(day)||0):(extraFlows.get(day)||0);
    if(flow){
     const principal=Math.round(flow*(1-fee));invested+=flow;fees+=flow-principal;
     const vintage={id:vintages.length+1,balance:principal,cash:0,days:age===0?days:contributionDays,cycle:0};
@@ -181,7 +193,7 @@ const InvestmentEngine=(()=>{
    requireDaily&&days.some((day,i)=>i>0&&stamp(day)-stamp(days[i-1])>7*DAY))throw Error("Varlıklar için yeterli ortak işlem günü bulunamadı.");
   return days;
  }
- function run({rows,history,start,end,capital,contribution=0,frequency="none",rebalance="none",fee=0,inflation=null,requireDaily=true,valuationDates=null}){
+ function run({rows,history,start,end,capital,contribution=0,frequency="none",rebalance="none",fee=0,inflation=null,requireDaily=true,valuationDates=null,cashFlows=[]}){
   if(!date(start)||!date(end)||start>=end)throw Error("Başlangıç ve bitiş tarihlerini kontrol et.");
   if(![capital,contribution,fee].every(Number.isFinite)||capital<=0||contribution<0||fee<0||fee>=1||
     (inflation!==null&&(!Number.isFinite(inflation)||inflation<=-1)))throw Error("Sermaye, katkı, komisyon veya TÜFE geçersiz.");
@@ -198,16 +210,25 @@ const InvestmentEngine=(()=>{
   if(dates.length<2||stamp(dates[0])-stamp(start)>7*DAY||stamp(end)-stamp(dates.at(-1))>7*DAY)
    throw Error("Seçilen dönemin uçlarında yeterli ortak fiyat yok.");
   if(requireDaily&&dates.some((day,i)=>i&&stamp(day)-stamp(dates[i-1])>7*DAY))throw Error("Ortak fiyat geçmişinde 7 günü aşan boşluk var.");
-  let invested=0,fees=0,lastMonth="",lastYear="",units=symbols.map(()=>0),factor=1,peak=1,mdd=0,prior=null;
+  const extraFlows=cashFlowMap(cashFlows,dates[0],dates.at(-1),new Set(dates));
+  let invested=0,contributed=0,withdrawn=0,fees=0,lastMonth="",lastYear="",units=symbols.map(()=>0),factor=1,peak=1,mdd=0,prior=null;
   const points=[];
   for(const day of dates){
    const month=day.slice(0,7), year=day.slice(0,4), first=!points.length;
    const quotes=maps.map(map=>map.get(day));
    const prices=quotes.map(q=>q[1]);
-   const flow=first?cents(capital):frequency==="monthly"&&month!==lastMonth?cents(contribution):0;
-   const buy=flow*(1-fee);
-   invested+=flow;fees+=flow-buy;
+
+   const regular=first?cents(capital):frequency==="monthly"&&month!==lastMonth?cents(contribution):0;
+   const custom=extraFlows.get(day)||0,deposit=regular+Math.max(0,custom),withdrawal=Math.max(0,-custom);
+   const flow=deposit-withdrawal, buy=deposit*(1-fee);
+   invested+=flow;contributed+=deposit;withdrawn+=withdrawal;fees+=deposit-buy;
    units=units.map((quantity,i)=>quantity+buy/100*(weights.get(symbols[i])/totalWeight)/prices[i]);
+   if(withdrawal){
+    const value=units.reduce((sum,qty,i)=>sum+qty*prices[i]*100,0),sale=withdrawal/(1-fee);
+    if(sale>value+.000001)throw Error(day+" tarihinde portföy değeri çekim için yetersiz.");
+    units=units.map(qty=>qty*Math.max(0,1-sale/value));
+    fees+=sale-withdrawal;
+   }
    if(!first&&((rebalance==="monthly"&&month!==lastMonth)||(rebalance==="yearly"&&year!==lastYear))){
     const amounts=units.map((qty,i)=>qty*prices[i]);
     const value=amounts.reduce((sum,n)=>sum+n,0);
@@ -219,15 +240,15 @@ const InvestmentEngine=(()=>{
    }
    const value=cents(units.reduce((sum,quantity,i)=>sum+quantity*prices[i],0));
    if(prior!==null&&prior>0)factor*=(value-flow)/prior;
-   else factor=value/flow;
+   else if(flow>0)factor*=value/flow;
    peak=Math.max(peak,factor);mdd=Math.min(mdd,factor/peak-1);
-   points.push({date:day,value:value/100,invested:invested/100,gain:(value-invested)/100,return:(value-invested)/invested,
-    flow:flow/100,quotes:quotes.map((q,i)=>({symbol:symbols[i],value:q[1],...(q[2]||{})}))});
+   points.push({date:day,value:value/100,invested:invested/100,gain:(value-invested)/100,return:contributed?(value-invested)/contributed:null,
+    flow:flow/100,inflow:deposit/100,outflow:withdrawal/100,quotes:quotes.map((q,i)=>({symbol:symbols[i],value:q[1],...(q[2]||{})}))});
    prior=value;lastMonth=month;lastYear=year;
   }
   const first=points[0], last=points.at(-1), elapsed=(stamp(last.date)-stamp(first.date))/DAY;
   return {points,curve:points.map(p=>[p.date,p.value]),start:first.date,end:last.date,final:last.value,invested:last.invested,
-   totalReturn:last.return,cagr:factor**(365.2425/elapsed)-1,mdd,twr:factor-1,fees:Math.round(fees)/100,
+   totalReturn:last.return,contributed:contributed/100,withdrawn:withdrawn/100,cagr:factor**(365.2425/elapsed)-1,mdd,twr:factor-1,fees:Math.round(fees)/100,
    real:inflation===null?null:factor/(1+inflation)-1};
  }
 
@@ -243,26 +264,30 @@ const InvestmentEngine=(()=>{
   const metrics={};
   for(const [mode,name] of Object.entries(measureModes)){
    const key=mode==="real"?"cpi":mode;
-   let invested=0,prior=null,factor=1,completeFlows=true,completePath=true;
+   let invested=0,contributed=0,withdrawn=0,prior=null,factor=1,completeFlows=true,completePath=true;
    const points=result.points.map((p,index)=>{
     const observed=mode==="nominal"?null:quote(key,p.date);
     const scale=mode==="nominal"?1:mode==="real"&&origin&&observed?origin[1]/observed[1]:
      mode!=="real"&&observed?1/observed[1]:null;
     const flow=scale===null&&p.flow?null:p.flow*(scale??0);
-    if(flow===null)completeFlows=false;else invested+=flow;
+    if(scale===null&&(p.inflow||p.outflow||p.flow))completeFlows=false;else{
+     invested+=flow||0;contributed+=(p.inflow??Math.max(0,p.flow))*(scale??0);withdrawn+=(p.outflow??Math.max(0,-p.flow))*(scale??0);
+    }
     const value=scale===null?null:p.value*scale;
     if(value===null)completePath=false;
     else if(index===0&&flow>0)factor=value/flow;
     else if(prior>0&&flow!==null)factor*=(value-flow)/prior;
-    else completePath=false;
+    else if(prior===0&&flow>0)factor*=value/flow;
+    else if(prior!==0||value!==0||flow!==0)completePath=false;
     prior=value;
     const gain=value===null||!completeFlows?null:value-invested;
-    return {...p,value,flow,invested:completeFlows?invested:null,gain,return:gain===null||!(invested>0)?null:gain/invested,
+    return {...p,value,flow,invested:completeFlows?invested:null,gain,return:gain===null||!(contributed>0)?null:gain/contributed,
      twr:completePath?factor-1:null,benchmarkDate:observed?.[0]||null};
    });
    const opening=points[0],closing=points.at(-1);
    metrics[mode]={name,points,start:opening.value,end:closing.value,invested:closing.invested,
-    gain:closing.gain,simple:closing.return,twr:closing.twr};
+    gain:closing.gain,simple:closing.return,twr:closing.twr,
+    contributed:completeFlows?contributed:null,withdrawn:completeFlows?withdrawn:null};
   }
   const changes=Object.fromEntries(["usd","gold","cpi"].map(key=>{
    const start=quote(key,first.date),exactEnd=quote(key,last.date);
@@ -270,7 +295,9 @@ const InvestmentEngine=(()=>{
    const end=exactEnd||(reported&&reported[0]>=start[0]?reported:null);
    return [key,{start:start?.[0]??null,end:end?.[0]??null,partial:!exactEnd&&Boolean(end),change:start&&end?end[1]/start[1]-1:null}];
   }));
-  return {...result,metrics,changes,benchmarkSource:benchmark.sources||{},benchmarkErrors:benchmark.errors||{},
+  const covered=metrics.real.points.findLast(p=>Number.isFinite(p.value)&&Number.isFinite(p.invested));
+  const provisionalReal=metrics.real.end===null&&covered?covered:null;
+  return {...result,metrics,changes,provisionalReal,benchmarkSource:benchmark.sources||{},benchmarkErrors:benchmark.errors||{},
    benchmarkFetchedAt:benchmark.fetchedAt||null};
  }
  return {measure,date,series,atOrBefore,toTry,deposit,simulateDeposit,depositSeries,depositTax,depositQuote,addDays,calendar,run,GRAMS};

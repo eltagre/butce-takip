@@ -76,6 +76,8 @@ function openTxn(type,txn=null){
  $("#date").value=txn?.date||today();
  const last=!txn?state.transactions.filter(t=>t.type===type&&budgetType(t)!=="transfer").sort((a,b)=>String(b.updatedAt||b.date).localeCompare(String(a.updatedAt||a.date)))[0]:null;
  $("#cardName").value=txn?.cardName||last?.cardName||"";
+ const account=v7.accounts.find(a=>FinanceFinal.accountMatches({cardName:$("#cardName").value},a));
+ $("#txnFinancialAccount").innerHTML=v7AccountOptions(account?.id,account?.id);
  const note=txn?.note||"";$("#v87Tags").value=(note.match(/(?:^|\s)#[\p{L}\p{N}_-]+/gu)||[]).map(x=>x.trim().slice(1)).join(", ");$("#txnNote").value=note.replace(/(?:^|\s)#[\p{L}\p{N}_-]+/gu,"").trim();
  fillCategoryOptions(type,CategoryCatalog.canonical(type,txn?.category||last?.category||""));
  $("#payment").disabled=false;
@@ -115,10 +117,10 @@ $("#txnForm").onsubmit=e=>{e.preventDefault();let amount=Number($("#amount").val
 $("#deleteTxnBtn").onclick=()=>{const id=$("#txnEditId").value;if(id)deleteTransaction(id)};
 $("#duplicateTxnBtn").onclick=()=>{const id=$("#txnEditId").value,t=findTxn(id);if(!t)return;$("#txnDialog").close();const copy={...t,id:"",date:today(),description:t.description||""};openTxn(t.type,copy);$("#txnEditId").value=""};
 $("#prev").onclick=()=>{selectedMonth=shift(selectedMonth,-1);render();if(typeof v5Refresh==="function")v5Refresh()};$("#next").onclick=()=>{let n=shift(selectedMonth,1);if(n<=currentMonth()){selectedMonth=n;render();if(typeof v5Refresh==="function")v5Refresh()}};
-$("#settingsBtn").onclick=()=>{$("#monthlyBudget").value=state.monthlyBudget||"";$("#categoriesText").value=state.categories.join(", ");let p=v5GetPrefs?.()||{};$("#v6StartView").value=p.startView||"summary";$("#v6ThemeSelect").value=p.theme||"light";updateBackupStatus();$("#settingsDialog").showModal()};$("#cancelSettings").onclick=()=>$("#settingsDialog").close();
-$("#settingsForm").onsubmit=e=>{e.preventDefault();state.monthlyBudget=Math.max(0,Number($("#monthlyBudget").value)||0);let c=$("#categoriesText").value.split(",").map(x=>x.trim()).filter(Boolean);state.categories=c.length?[...new Set(c)]:["Diğer"];state.settingsUpdatedAt=new Date().toISOString();let p=v5GetPrefs?.()||{modules:["budget"]};p.startView=$("#v6StartView").value;p.theme=$("#v6ThemeSelect").value;v5SetPrefs?.(p);v5Theme?.(p.theme);save();$("#settingsDialog").close();v6Toast("Ayarlar kaydedildi")};
+$("#settingsBtn").onclick=()=>{$("#monthlyBudget").value=state.monthlyBudget||"";let p=v5GetPrefs?.()||{};$("#v6StartView").value=p.startView||"summary";$("#v6ThemeSelect").value=p.theme||"light";updateBackupStatus();$("#settingsDialog").showModal()};$("#cancelSettings").onclick=()=>$("#settingsDialog").close();
+$("#settingsForm").onsubmit=e=>{e.preventDefault();state.monthlyBudget=Math.max(0,Number($("#monthlyBudget").value)||0);state.settingsUpdatedAt=new Date().toISOString();let p=v5GetPrefs?.()||{modules:["budget"]};p.startView=$("#v6StartView").value;p.theme=$("#v6ThemeSelect").value;v5SetPrefs?.(p);v5Theme?.(p.theme);save();$("#settingsDialog").close();v6Toast("Ayarlar kaydedildi")};
 
-function backupObject(){return {app:"Butcem",format:"butcem-backup",backupVersion:2,financeV9:v83.financeV9,categoryCatalog:CategoryCatalog.records(),createdAt:new Date().toISOString(),data:normalize(state)}}
+function backupObject(){return {app:"Butcem",format:"butcem-backup",backupVersion:3,financeState:extendedPayload(0),wealthState:extendedPayload(1),prices:v8Prices,financeV9:v83.financeV9,categoryCatalog:CategoryCatalog.records(),createdAt:new Date().toISOString(),data:normalize(state)}}
 $("#fullBackupBtn").onclick=()=>{let obj=backupObject();state.lastBackupAt=obj.createdAt;localStorage.setItem(KEY,JSON.stringify(state));download(`butcem-tam-yedek-${today()}.json`,JSON.stringify(obj,null,2),"application/json;charset=utf-8");updateBackupStatus()};
 $("#restoreBtn").onclick=()=>$("#restoreFile").click();
 $("#restoreFile").onchange=async e=>{
@@ -130,7 +132,29 @@ $("#restoreFile").onchange=async e=>{
    const safety=backupObject();
    download(`butcem-geri-yukleme-oncesi-guvenlik-${today()}.json`,JSON.stringify(safety,null,2),"application/json;charset=utf-8");
    if(!confirm(`Yedekte ${parsed.data.transactions.length} işlem bulundu. Mevcut verilerin yerine bu yedek geri yüklensin mi? Önce mevcut verilerin güvenlik kopyası indirildi.`)){e.target.value="";return}
-   state=normalize(parsed.data);v7.categoryCatalog=CategoryCatalog.merge(CategoryCatalog.records(),Array.isArray(parsed.categoryCatalog)?parsed.categoryCatalog:[]);CategoryCatalog.applyAliases();v7Save(false);save();if(parsed.financeV9?.version===1&&(!v83.financeV9||v83.financeV9.version===1)){v83.financeV9=FinanceRecords.envelope(FinanceRecords.merge(FinanceRecords.read(v83.financeV9),FinanceRecords.read(parsed.financeV9)));v83Save();}updateBackupStatus();alert("Yedek başarıyla geri yüklendi.");
+
+   const sameAccount=accountMatches()&&currentUser?.id===owner;
+   if(!sameAccount)throw Error("Hesap değişti.");
+   const validate=(data,lists,maps)=>!data||typeof data==="object"&&!Array.isArray(data)&&
+    lists.every(key=>Array.isArray(data[key])&&data[key].every(row=>row&&typeof row==="object"))&&
+    maps.every(key=>data[key]===undefined||data[key]&&typeof data[key]==="object"&&!Array.isArray(data[key]));
+   if(!validate(parsed.financeState,["accounts","transfers","recurring","goals"],["categoryBudgets","monthlyBudgets","categoryBudgetMonths"])||
+    !validate(parsed.wealthState,["assets","snapshots"],["rates","profile","market"]))throw Error("Yedek bölümleri geçersiz.");
+   const categories=CategoryCatalog.records();
+   const restored=normalize(parsed.data);
+   restored.transactions=restored.transactions.filter(t=>!deletedIds().has(String(t.id)));
+   state=restored;
+   if(parsed.financeState){
+    const currentTemplates=v87Records();
+    const cancelled=new Map(v7.transfers.filter(item=>item.cancelledAt).map(item=>[item.id,item]));
+    parsed.financeState.transfers=parsed.financeState.transfers.map(item=>cancelled.get(item.id)||item);
+    applyExtendedPayload(0,{...parsed.financeState,templateRecords:v87MergeRecords(currentTemplates,parsed.financeState.templateRecords||[])},new Date().toISOString());
+   }
+   if(parsed.wealthState)applyExtendedPayload(1,parsed.wealthState,new Date().toISOString());
+   if(parsed.prices&&typeof parsed.prices==="object"&&!Array.isArray(parsed.prices)){
+    v8Prices=parsed.prices;localStorage.setItem(V8_PRICE_KEY,JSON.stringify(v8Prices));
+   }
+   v7.categoryCatalog=CategoryCatalog.merge(categories,Array.isArray(parsed.categoryCatalog)?parsed.categoryCatalog:[]);CategoryCatalog.applyAliases();v7Save(false);save();if(parsed.financeV9?.version===1&&(!v83.financeV9||v83.financeV9.version===1)){v83.financeV9=FinanceRecords.envelope(FinanceRecords.merge(FinanceRecords.read(v83.financeV9),FinanceRecords.read(parsed.financeV9)));v83Save();}v8Render();v5Refresh();updateBackupStatus();alert("Yedek başarıyla geri yüklendi.");
  }catch(err){alert("Bu dosya geçerli bir Bütçem tam yedeği değil.");}
  e.target.value="";
 };
@@ -575,8 +599,8 @@ function render(){
  let tx=state.transactions.filter(t=>t.date&&t.date.startsWith(selectedMonth)),ex=tx.filter(t=>budgetType(t)==="expense"),inc=tx.filter(t=>budgetType(t)==="income");
  let et=ex.reduce((s,t)=>s+Number(t.amount||0),0),it=inc.reduce((s,t)=>s+Number(t.amount||0),0),net=it-et;
  $("#expenseTotal").textContent=money(et);$("#incomeTotal").textContent=money(it);$("#netTotal").textContent=money(net);$("#netTotal").className="value "+(net>=0?"good":"bad");
- let rem=state.monthlyBudget?state.monthlyBudget-et:null;$("#remaining").textContent=rem===null?"—":money(rem);$("#remaining").className="value "+(rem===null?"":rem>=0?"good":"bad");
- let pct=state.monthlyBudget?Math.round(et/state.monthlyBudget*100):0;$("#budgetPct").textContent=pct+"%";$("#budgetBar").style.width=Math.min(100,pct)+"%";$("#budgetText").textContent=state.monthlyBudget?`${money(et)} / ${money(state.monthlyBudget)}`:"Belirlenmedi";
+ const budgetStat=FinanceFinalUI.renderBudget(selectedMonth,et);let rem=budgetStat.remaining;$("#remaining").textContent=rem===null?"—":money(rem);$("#remaining").className="value "+(rem===null?"":rem>=0?"good":"bad");
+
 
  let prev=shift(selectedMonth,-1),pex=state.transactions.filter(t=>budgetType(t)==="expense"&&t.date&&t.date.startsWith(prev)),pt=pex.reduce((s,t)=>s+Number(t.amount||0),0),diff=et-pt;
  $("#compare").textContent=pex.length?(diff===0?`Önceki ayla aynı: ${money(et)}`:`Önceki aya göre ${money(Math.abs(diff))} ${diff>0?"daha fazla":"daha az"} harcadın.`):"Önceki ay için yeterli veri yok.";
@@ -603,7 +627,7 @@ function render(){
  filtered.forEach(t=>{let r=document.createElement("div");r.className="item v52-item v6-tappable";r.onclick=e=>{if(!e.target.closest("button"))openTxn(t.type,t)};let l=document.createElement("div");l.className="v52-item-main";let title=document.createElement("div"),meta=document.createElement("div");title.className="v52-item-title";title.textContent=t.description||t.category;meta.className="meta";meta.textContent=`${t.category} • ${t.date} • ${t.payment}`;l.append(title,meta);if(t.cardName){let pill=document.createElement("span");pill.className="v6-account-pill";pill.textContent=t.cardName;l.appendChild(pill)}let side=document.createElement("div");side.className="v52-item-side";let a=document.createElement("div");a.className="amount "+(budgetType(t)==="transfer"?"":t.type==="income"?"good":"bad");a.textContent=(t.type==="income"?"+":"-")+money(t.amount);let acts=document.createElement("div");acts.className="v52-actions";let edit=document.createElement("button");edit.className="ghost";edit.type="button";edit.textContent="Düzenle";edit.onclick=()=>openTxn(t.type,t);let del=document.createElement("button");del.className="ghost v52-delete";del.type="button";del.textContent="Sil";del.onclick=()=>deleteTransaction(t.id);acts.append(edit,del);side.append(a,acts);r.append(l,side);list.appendChild(r)});
 }
 if("serviceWorker"in navigator){
-  navigator.serviceWorker.register("sw.js?v=9.0.4").then(reg=>{
+  navigator.serviceWorker.register("sw.js?v=9.0.5").then(reg=>{
     reg.update().catch(()=>{});
     if(reg.waiting) reg.waiting.postMessage("SKIP_WAITING");
     reg.addEventListener("updatefound",()=>{
@@ -636,7 +660,7 @@ $("#v6ExportFiltered").onclick=()=>v6ExportCurrentFilter();
 // ===== V8 Wealth & Backtest =====
 const V8_KEY = scopedKey("butcem_v8_wealth");
 const V8_PRICE_KEY = scopedKey("butcem_v8_prices");
-function v8Defaults(){return {assets:[],rates:{usdtry:40,gramGold:4000},measure:"TRY",snapshots:[],profile:{age:null,mode:"personal",adults:1,country:"TR"},market:{lastRefresh:null,usdtryPrev:null,xauusd:null,xauusdPrev:null,gramGoldPrev:null,fxUpdatedAt:null,serverCache:null},btRows:[{symbol:"QQQ",weight:60},{symbol:"BTC",weight:20},{symbol:"GLD",weight:20}],compare:[{name:"Hepsi QQQ",symbol:"QQQ"},{name:"Hepsi BTC",symbol:"BTC"},{name:"Hepsi Altın",symbol:"GLD"}],cloudUpdatedAt:null}}
+function v8Defaults(){return {assets:[],rates:{usdtry:null,gramGold:null},measure:"TRY",snapshots:[],profile:{age:null,mode:"personal",adults:1,country:"TR"},market:{lastRefresh:null,usdtryPrev:null,xauusd:null,xauusdPrev:null,gramGoldPrev:null,fxUpdatedAt:null,serverCache:null},btRows:[{symbol:"QQQ",weight:60},{symbol:"BTC",weight:20},{symbol:"GLD",weight:20}],compare:[{name:"Hepsi QQQ",symbol:"QQQ"},{name:"Hepsi BTC",symbol:"BTC"},{name:"Hepsi Altın",symbol:"GLD"}],cloudUpdatedAt:null}}
 function v8Load(){try{const x=JSON.parse(localStorage.getItem(V8_KEY)||"{}");return {...v8Defaults(),...x,assets:Array.isArray(x.assets)?x.assets:[],rates:{...v8Defaults().rates,...(x.rates||{})},profile:{...v8Defaults().profile,...(x.profile||{})},market:{...v8Defaults().market,...(x.market||{})},snapshots:Array.isArray(x.snapshots)?x.snapshots:[],btRows:Array.isArray(x.btRows)&&x.btRows.length?x.btRows:v8Defaults().btRows,compare:Array.isArray(x.compare)?x.compare:v8Defaults().compare}}catch(e){return v8Defaults()}}
 function v8LoadPrices(){try{return JSON.parse(localStorage.getItem(V8_PRICE_KEY)||"{}")}catch(e){return {}}}
 let v8=v8Load(),v8Prices=v8LoadPrices(),v8LastBacktest=null;
@@ -646,7 +670,8 @@ function v8Fx(a){return a.currency==="USD"?Number(v8.rates.usdtry||0):a.currency
 function v8AssetValueTry(a){return (a.type==="deposit"&&a.deposit?InvestmentAssets.estimate(a.deposit,today(),a.currency).value:Number(a.qty||0)*Number(a.price||0))*v8Fx(a)}
 function v8AssetCostTry(a){return Number(a.qty||0)*Number(a.cost||0)*v8Fx(a)}
 function v83AssetTotalPL(a){
- const price=Number(a.price||0),cost=Number(a.cost||0),qty=Number(a.qty||0),fx=v8Fx(a);
+ const depositValue=a.type==="deposit"&&a.deposit?InvestmentAssets.estimate(a.deposit,today(),a.currency):null;
+ const price=depositValue?depositValue.value+depositValue.paid:Number(a.price||0),cost=Number(a.cost||0),qty=Number(a.qty||0),fx=v8Fx(a);
  if(!(price>0&&cost>0&&qty>0))return {pct:null,plTry:null,costTry:null};
  const costTry=qty*cost*fx,valueTry=qty*price*fx,plTry=valueTry-costTry;
  return {pct:(price/cost-1)*100,plTry,costTry};
@@ -654,6 +679,7 @@ function v83AssetTotalPL(a){
 
 function v8TotalTry(){return v8.assets.reduce((s,a)=>s+v8AssetValueTry(a),0)}
 function v8FormatTryValue(val,measure=v8.measure){
+ if(measure==="USD"&&!(v8.rates.usdtry>0)||measure==="GOLD"&&!(v8.rates.gramGold>0))return "Veri yok";
  if(measure==="USD")return "$"+new Intl.NumberFormat("en-US",{maximumFractionDigits:0}).format(val/Math.max(.0001,Number(v8.rates.usdtry||1)));
  if(measure==="GOLD")return new Intl.NumberFormat("tr-TR",{maximumFractionDigits:1}).format(val/Math.max(.0001,Number(v8.rates.gramGold||1)))+" gr";
  return money(val);
@@ -661,17 +687,6 @@ function v8FormatTryValue(val,measure=v8.measure){
 function v8OpenTab(tab){const allowed=v86AllowedTabs();if(!allowed.includes(tab))tab=allowed[0];if(!tab)return;document.querySelectorAll("[data-v8tab]").forEach(b=>b.classList.toggle("active",b.dataset.v8tab===tab));document.querySelectorAll(".v8-panel").forEach(p=>p.classList.remove("active"));$("#v8"+tab.charAt(0).toUpperCase()+tab.slice(1)+"Panel")?.classList.add("active");if(tab==="backtest"||tab==="compare")$("#"+(tab==="compare"?"investmentCompareDepositSettings":"investmentBacktestSettings")).append($("#investmentDepositSettings"));if(tab==="simulation")FinanceUI.simulation();if(tab==="health")FinanceInsights.health();if(tab==="analysis")FinanceInsights.analysis();}
 function v8OpenAsset(id=""){v81PickedMarket=null;if($("#v81AssetSearch"))$("#v81AssetSearch").value="";if($("#v81SearchResults"))$("#v81SearchResults").style.display="none";if($("#v81AssetQuoteStatus"))$("#v81AssetQuoteStatus").textContent="";const a=v8.assets.find(x=>x.id===id);$("#v8AssetId").value=a?.id||"";$("#v8AssetTitle").textContent=a?"Varlığı düzenle":"Varlık ekle";$("#v8AssetName").value=a?.name||"";$("#v8AssetType").value=a?.type||"stock";$("#v8AssetSymbol").value=a?.symbol||"";$("#v8AssetQty").value=a?.qty??1;$("#v8AssetPrice").value=a?.price??"";$("#v8AssetCurrency").value=a?.currency||"TRY";$("#v8AssetCost").value=a?.cost??"";$("#v8AssetPrev").value=a?.prev??"";$("#v8AssetNote").value=a?.note||"";$("#v8DeleteAsset").style.display=a?"inline-block":"none";InvestmentAssets.open(a);$("#v8AssetDialog").showModal()}
 function v8Color(i){return `hsl(${(210+i*53)%360} 65% 55%)`}
-function v8WealthEstimateUSD(usd,scope){
- // Broad, deliberately approximate anchors. Global calibrated to UBS wealth bands.
- const global=[[0,5],[10000,40.7],[100000,82],[1000000,98.4],[5000000,99.7],[10000000,99.9]];
- // Experimental Türkiye anchors: broad distribution positioning, not literal WID percentile thresholds.
- const tr=[[0,5],[5000,35],[25000,55],[75000,75],[200000,90],[750000,99],[2500000,99.8]];
- const arr=scope==="tr"?tr:global;
- if(usd<=0)return {pct:0,top:100};
- let pct=arr[0][1];
- for(let i=1;i<arr.length;i++){if(usd<=arr[i][0]){let [x0,y0]=arr[i-1],[x1,y1]=arr[i];let lx=Math.log10(Math.max(1,usd)),l0=Math.log10(Math.max(1,x0)),l1=Math.log10(Math.max(1,x1));pct=y0+(y1-y0)*Math.max(0,Math.min(1,(lx-l0)/Math.max(.0001,l1-l0)));return {pct,top:100-pct}}pct=arr[i][1]}
- return {pct:Math.min(99.99,pct),top:Math.max(.01,100-pct)};
-}
 
 const V81_QUOTE_TTL=10*60*1000, V81_SEARCH_TTL=24*60*60*1000, V81_HISTORY_TTL=24*60*60*1000;
 const V81_CACHE_KEY = scopedKey("butcem_v81_market_cache");
@@ -773,8 +788,16 @@ async function v81RefreshAll(force=false){
   if(force)v6Toast(fail?`${ok} varlık güncellendi · ${fail} veri alınamadı`:"Kur, altın ve piyasa fiyatları güncellendi");
  }finally{if(btn)btn.disabled=false}
 }
-async function v81Search(q){q=q.trim();if(q.length<2)return [];const out=await v81Market("search",{symbol:q},V81_SEARCH_TTL);return out?.data?.data||out?.data||[]}
-function v81RenderSearch(items){const box=$("#v81SearchResults");if(!box)return;if(!items.length){box.style.display="none";return}box.innerHTML=items.slice(0,8).map((x,i)=>`<div class="v81-result" data-v81pick="${i}"><strong>${v51Esc(x.instrument_name||x.name||x.symbol||"")}</strong><span>${v51Esc(x.symbol||"")} · ${v51Esc(x.exchange||"")} · ${v51Esc(x.instrument_type||x.type||"")}</span></div>`).join("");box.style.display="block";box.querySelectorAll("[data-v81pick]").forEach(el=>el.onclick=async()=>{const x=items[+el.dataset.v81pick];v81PickedMarket={exchange:x.exchange||"",mic_code:x.mic_code||"",currency:x.currency||""};$("#v8AssetName").value=x.instrument_name||x.name||x.symbol||"";$("#v8AssetSymbol").value=(x.symbol||"").toUpperCase();if(["TRY","USD","EUR"].includes(x.currency))$("#v8AssetCurrency").value=x.currency;const typ=String(x.instrument_type||x.type||"").toLowerCase();$("#v8AssetType").value=typ.includes("etf")?"etf":typ.includes("crypto")?"crypto":"stock";box.style.display="none";$("#v81AssetQuoteStatus").textContent="Fiyat alınıyor…";try{const q=await v81Market("quote",{symbol:$("#v8AssetSymbol").value,...(x.mic_code?{mic_code:x.mic_code}:{}),...(x.exchange?{exchange:x.exchange}:{})},0),d=q.data||{};const checked=v81QuoteToAsset({symbol:x.symbol,currency:x.currency,mic_code:x.mic_code,exchange:x.exchange,type:$("#v8AssetType").value},q);
+async function v81Search(q){q=q.trim();if(q.length<2)return [];if(/^(?:tl\s+)?mevduat|^vadeli/i.test(q))return [32,46,92,181,365,null].map(days=>({instrument_name:days?days+" günlük TL mevduat":"TL mevduat · özel vade",instrument_type:"Vadeli mevduat",currency:"TRY",depositDays:days}));const out=await v81Market("search",{symbol:q},V81_SEARCH_TTL);return out?.data?.data||out?.data||[]}
+function v81RenderSearch(items){const box=$("#v81SearchResults");if(!box)return;if(!items.length){box.style.display="none";return}box.innerHTML=items.slice(0,8).map((x,i)=>`<div class="v81-result" data-v81pick="${i}"><strong>${v51Esc(x.instrument_name||x.name||x.symbol||"")}</strong><span>${v51Esc(x.symbol||"")} · ${v51Esc(x.exchange||"")} · ${v51Esc(x.instrument_type||x.type||"")}</span></div>`).join("");box.style.display="block";box.querySelectorAll("[data-v81pick]").forEach(el=>el.onclick=async()=>{
+const x=items[+el.dataset.v81pick];
+ if(Object.hasOwn(x,"depositDays")){
+  v81PickedMarket=null;$("#v8AssetName").value=x.instrument_name;$("#v8AssetSymbol").value="";
+  $("#v8AssetCurrency").value="TRY";$("#v8AssetType").value="deposit";
+  $("#depositDays").value=x.depositDays??"";
+  box.style.display="none";$("#v8AssetType").dispatchEvent(new Event("change"));return;
+ }
+ v81PickedMarket={exchange:x.exchange||"",mic_code:x.mic_code||"",currency:x.currency||""};$("#v8AssetName").value=x.instrument_name||x.name||x.symbol||"";$("#v8AssetSymbol").value=(x.symbol||"").toUpperCase();if(["TRY","USD","EUR"].includes(x.currency))$("#v8AssetCurrency").value=x.currency;const typ=String(x.instrument_type||x.type||"").toLowerCase();$("#v8AssetType").value=typ.includes("etf")?"etf":typ.includes("crypto")?"crypto":"stock";box.style.display="none";$("#v81AssetQuoteStatus").textContent="Fiyat alınıyor…";try{const q=await v81Market("quote",{symbol:$("#v8AssetSymbol").value,...(x.mic_code?{mic_code:x.mic_code}:{}),...(x.exchange?{exchange:x.exchange}:{})},0),d=q.data||{};const checked=v81QuoteToAsset({symbol:x.symbol,currency:x.currency,mic_code:x.mic_code,exchange:x.exchange,type:$("#v8AssetType").value},q);
  $("#v8AssetPrice").value=checked.price;$("#v8AssetPrev").value=Number(d.previous_close||0)||"";$("#v81AssetQuoteStatus").textContent=`${d.exchange||""} · ${d.currency||"USD"} · fiyat otomatik alındı`}catch(e){$("#v81AssetQuoteStatus").textContent="Otomatik fiyat alınamadı; manuel girebilirsin."}})}
 async function v81EnsureHistory(symbol,start,end){
  symbol=String(symbol||"").toUpperCase();if(!symbol)throw new Error("Sembol boş");
@@ -792,7 +815,7 @@ function v8Render(){
 
  const total=v8TotalTry(),usd=total/Math.max(.0001,Number(v8.rates.usdtry||1)),cost=v8.assets.reduce((s,a)=>s+v8AssetCostTry(a),0),pl=total-cost;
  const prev=v8.assets.reduce((s,a)=>s+Number(a.qty||0)*Number(a.prev||a.price||0)*v82PrevFx(a),0),day=total-prev,dayPct=prev?day/prev*100:0;
- $("#v8NetWorth").textContent=v8FormatTryValue(total);$("#v8NetMeta").textContent=`${v8.assets.length} varlık · Maliyet bazlı ${pl>=0?"+":""}${v8FormatTryValue(pl,"TRY")}`;
+ $("#v8NetWorth").textContent=v8.assets.some(a=>!v8Fx(a))?"Eksik kur · "+v8FormatTryValue(total):v8FormatTryValue(total);$("#v8NetMeta").textContent=`${v8.assets.length} varlık · Maliyet bazlı ${pl>=0?"+":""}${v8FormatTryValue(pl,"TRY")}`;
  $("#v8Metrics").innerHTML=`<div class="v8-metric"><span>Bugün</span><strong class="${day>=0?"good":"bad"}">${day>=0?"+":""}${money(day)}</strong></div><div class="v8-metric"><span>Günlük %</span><strong class="${dayPct>=0?"good":"bad"}">${dayPct>=0?"+":""}${dayPct.toFixed(2)}%</strong></div><div class="v8-metric"><span>Toplam P/L</span><strong class="${pl>=0?"good":"bad"}">${pl>=0?"+":""}${money(pl)}</strong></div>`;const attr=v82DayAttribution(),liveUsdTry=Number(v8.rates.usdtry||0),usdEquivalent=liveUsdTry>0?day/liveUsdTry:NaN;if($("#v82Attribution"))$("#v82Attribution").innerHTML=`<span>Piyasa etkisi <b class="${attr.market>=0?"good":"bad"}">${attr.market>=0?"+":""}${money(attr.market)}</b></span><span>Kur etkisi <b class="${attr.fx>=0?"good":"bad"}">${attr.fx>=0?"+":""}${money(attr.fx)}</b></span><span title="Günlük TL değişimin canlı USD/TRY ile karşılığı">USD karşılığı <b class="${day>=0?"good":"bad"}">${v834UsdAmount(usdEquivalent)}</b></span>`;v82RenderRates();v834RenderDailyMovers();
  document.querySelectorAll("[data-measure]").forEach(b=>b.classList.toggle("active",b.dataset.measure===v8.measure));$("#v8AssetCount").textContent=`${v8.assets.length} varlık`;
  const byCategory=new Map();
@@ -812,16 +835,33 @@ function v8Render(){
  for(const [name] of byCategory)filter.add(new Option(name,name));
  if([...filter.options].some(o=>o.value===previousFilter))filter.value=previousFilter;
  const visibleAssets=v8.assets.filter(a=>!filter.value||InvestmentAssets.displayName(a)===filter.value);
- $("#v8AssetsList").innerHTML=visibleAssets.length?[...visibleAssets].sort((a,b)=>v8AssetValueTry(b)-v8AssetValueTry(a)).map(a=>{const val=v8AssetValueTry(a),plx=v83AssetTotalPL(a),p=plx.pct;return `<div class="v8-asset"><div><div class="v8-assetname">${v51Esc(a.name)}</div><div class="v8-assetmeta">${v51Esc(InvestmentAssets.displayName(a))}${a.symbol?` · ${v51Esc(a.symbol.toUpperCase())}`:""}${a.exchange?` · ${v51Esc(a.exchange)}`:""} · ${v51Esc(InvestmentAssets.priceStatus(a))} · ${a.qty}${a.type==="gold"?" gr":""} × ${a.currency} ${a.price}${a.marketUpdatedAt?` · ${new Date(a.marketUpdatedAt).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"})}`:""}</div></div><div class="v8-assetval"><span>Değer</span><strong>${money(val)}</strong></div><div class="v8-assetval v8-hide-mobile"><span>Toplam P/L</span><strong class="${p==null?"":(p>=0?"good":"bad")}">${p==null?"Maliyet yok":`${p>=0?"+":""}${p.toFixed(1)}% · ${plx.plTry>=0?"+":""}${money(plx.plTry)}`}</strong></div><div class="v8-assetval v8-hide-mobile"><span>Ağırlık</span><strong>%${total?(val/total*100).toFixed(1):0}</strong></div><div class="v8-asset-actions"><button class="ghost" data-v8edit="${v51Esc(a.id)}">Düzenle</button></div></div>`}).join(""):`<div class="v7-empty">Altın, hisse, ETF, kripto, nakit, ev, araç veya başka bir varlık ekleyebilirsin.</div>`;
+ $("#v8AssetsList").innerHTML=visibleAssets.length?[...visibleAssets].sort((a,b)=>v8AssetValueTry(b)-v8AssetValueTry(a)).map(a=>{const val=v8AssetValueTry(a),plx=v83AssetTotalPL(a),p=plx.pct;return `<div class="v8-asset"><div><div class="v8-assetname">${v51Esc(a.name)}</div><div class="v8-assetmeta">${v51Esc(InvestmentAssets.displayName(a))}${a.symbol?` · ${v51Esc(a.symbol.toUpperCase())}`:""}${a.exchange?` · ${v51Esc(a.exchange)}`:""} · ${v51Esc(InvestmentAssets.priceStatus(a))} · ${a.qty}${a.type==="gold"?" gr":""} × ${a.currency} ${a.price}${a.marketUpdatedAt?` · ${new Date(a.marketUpdatedAt).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"})}`:""}</div></div><div class="v8-assetval"><span>Değer</span><strong>${v8Fx(a)?money(val):"Kur yok"}</strong></div><div class="v8-assetval v8-hide-mobile"><span>Toplam P/L</span><strong class="${p==null?"":(p>=0?"good":"bad")}">${p==null?"Maliyet yok":`${p>=0?"+":""}${p.toFixed(1)}% · ${plx.plTry>=0?"+":""}${money(plx.plTry)}`}</strong></div><div class="v8-assetval v8-hide-mobile"><span>Ağırlık</span><strong>%${total?(val/total*100).toFixed(1):0}</strong></div><div class="v8-asset-actions"><button class="ghost" data-v8edit="${v51Esc(a.id)}">Düzenle</button></div></div>`}).join(""):`<div class="v7-empty">Altın, hisse, ETF, kripto, nakit, ev, araç veya başka bir varlık ekleyebilirsin.</div>`;
  $("#v8AssetsList").querySelectorAll("[data-v8edit]").forEach(b=>b.onclick=()=>v8OpenAsset(b.dataset.v8edit));
  $("#v8UsdTry").value=v8.rates.usdtry;$("#v8GramGold").value=v8.rates.gramGold;
 
- const profile=v8.profile||v8Defaults().profile,personalUsd=profile.mode==="household"?usd/Math.max(1,Number(profile.adults||1)):usd,gr=v8WealthEstimateUSD(personalUsd,"global"),tr=v8WealthEstimateUSD(personalUsd,"tr"),fmtTop=x=>x<.1?`ilk %${x.toFixed(2)}`:x<1?`ilk %${x.toFixed(1)}`:`ilk %${Math.round(x)}`;
- $("#v81Age").value=profile.age||"";$("#v81WealthMode").value=profile.mode||"personal";$("#v81Adults").value=profile.adults||1;$("#v81AdultsWrap").style.display=profile.mode==="household"?"block":"none";const age=Number(profile.age||0),ageNote=age?`Yaş ${age}: yaş grubuna özel güvenilir eşik seti henüz bağlı değil. Genel yetişkin sonucu gösteriliyor; yaş verisi ileride yaş-kohort modeli için saklanıyor.`:"Yaşını girersen ileride yaş grubuna göre deneysel karşılaştırmayı da ayrı gösterebiliriz.";$("#v81AgeRank").textContent=(profile.mode==="household"?`Hane serveti ${profile.adults||1} yetişkine bölünerek kişi başı normalize edildi. `:"")+ageNote;
- $("#v8WealthRanks").innerHTML=`<div class="v8-rank"><div class="flag"><svg aria-hidden="true"><use href="#icon-globe"/></svg></div><div class="rankbig">${fmtTop(tr.top)}</div><div class="rankmeta">Türkiye’de tahmini servet konumu · deneysel interpolasyon</div></div><div class="v8-rank"><div class="flag"><svg aria-hidden="true"><use href="#icon-globe"/></svg></div><div class="rankbig">${fmtTop(gr.top)}</div><div class="rankmeta">Dünya yetişkin servet dağılımında yaklaşık konum</div></div>`;
- const ladd=[["Alt %50",50],["%50–75",75],["%75–90",90],["%90–99",99],["İlk %1",100]];
- $("#v8WealthLadder").innerHTML=ladd.map(([label,p])=>`<div class="v8-ladderrow"><span>${label}</span><div class="v8-ladderbar">${gr.pct<=p&&gr.pct>(p===50?0:(p===75?50:p===90?75:p===99?90:99))?`<i style="left:${Math.max(2,Math.min(98,(gr.pct-(p===50?0:(p===75?50:p===90?75:p===99?90:99)))/(p-(p===50?0:(p===75?50:p===90?75:p===99?90:99)))*100))}%"></i>`:""}</div><strong>${p}%</strong></div>`).join("");
 
+ const profile=v8.profile||v8Defaults().profile;
+ $("#v81Age").value=profile.age||"";
+ $("#v81WealthMode").value=profile.mode||"personal";
+ $("#v81Adults").value=profile.adults||1;
+ $("#v81AdultsWrap").style.display=profile.mode==="household"?"block":"none";
+ const debts=(FinanceRecords.list("debt").reduce((sum,row)=>sum+row.value.principal,0)+
+  FinanceRecords.list("card").reduce((sum,row)=>sum+(row.value.totalBalance||row.value.balance),0))/100;
+ const netWorth=total-debts,adults=profile.mode==="household"?Math.max(1,Number(profile.adults)||1):1;
+ const rate=Number(v8.rates.usdtry),normalized=rate>0?netWorth/rate/adults:null;
+ const range=FinanceFinal.wealthBand(normalized);
+ $("#v81AgeRank").textContent=profile.mode==="household"?
+  "Hane net serveti "+money(netWorth)+" · Dünya karşılaştırması için "+adults+" yetişkine kişi başı bölündü.":
+  "Kişisel kayıtlı net servet "+money(netWorth)+" · Yaş grubuna özel eşikler eksik.";
+ $("#v8WealthRanks").replaceChildren(FinanceUI.metrics([
+  ["Kayıtlı varlıklar",money(total)],["Kayıtlı plan borçları",money(debts)],["Kayıtlı net servet",money(netWorth)],
+  ["Dünya · Tahmini yetişkin dilimi",range?range.label:"USD kuru veya yeterli veri yok"],
+  ["Türkiye", "Doğrulanmış net servet dilim eşikleri eksik"]
+ ]));
+ $("#v8WealthLadder").textContent=range&&range.next?
+  "Dünya örnekleminde bir sonraki bandın alt sınırına fark "+money((range.next-normalized)*rate*adults):"";
+
+ FinanceFinalUI.wealthHistory(v8.snapshots);
  v8RenderBtRows();v8RenderCompareRows();v8PriceInfo();
 }
 function v8RenderBtRows(){
@@ -913,10 +953,17 @@ function v8DepositChanges(value){
   return m?{date:m[1],rate:Number(m[2].replace(",","."))/100}:{date:null,rate:NaN};
  });
 }
+
+function v8CashFlows(text){
+ return text.trim().split(/\r?\n/).filter(line=>line.trim()).map(line=>{
+  const match=/^(\d{4}-\d{2}-\d{2})\s*=\s*([+-]?\d+(?:[,.]\d{1,2})?)$/.exec(line.trim());
+  return match?{date:match[1],amount:Number(match[2].replace(",","."))}:{date:null,amount:NaN};
+ });
+}
 function v8InvestmentOptions(){
  const value=id=>$("#"+id).value;
  return {start:value("v8BtStart"),end:value("v8BtEnd"),capital:Number(value("v8BtCapital")),
-  contribution:Number(value("v8BtContribution")),frequency:value("v8BtFrequency"),rebalance:value("v8BtRebalance"),
+  contribution:Number(value("v8BtContribution")),cashFlows:v8CashFlows(value("investmentCashFlows")),frequency:value("v8BtFrequency"),rebalance:value("v8BtRebalance"),
   fee:Number(value("investmentFee"))/100,
   allowLegacy:$("#investmentManualTry").checked,
   depositScenario:{
@@ -967,13 +1014,13 @@ function v8ShowInvestmentMetrics(host,scenarios){
   const wrap=create("div");wrap.className="v8-tablewrap";
   const table=create("table");table.className="v8-table";
   const header=table.createTHead().insertRow();
-  for(const title of ["Ölçü","Başlangıç değeri","Bitiş değeri","Toplam yatırılan anapara","Kâr / zarar","Basit anapara getirisi","Zaman ağırlıklı getiri"]){
+  for(const title of ["Ölçü","Başlangıç değeri","Bitiş değeri","Yatırılan anapara","Çekilen para","Kâr / zarar","Basit anapara getirisi","Zaman ağırlıklı getiri"]){
    const cell=create("th",title);cell.scope="col";header.append(cell);
   }
   const body=table.createTBody();
   for(const [key,metric] of Object.entries(result.metrics)){
    const row=body.insertRow(),unit=names[key];
-   for(const value of [metric.name,format(metric.start,unit),format(metric.end,unit),format(metric.invested,unit),
+   for(const value of [metric.name,format(metric.start,unit),format(metric.end,unit),format(metric.contributed,unit),format(metric.withdrawn,unit),
     format(metric.gain,unit),investmentPercent(metric.simple),investmentPercent(metric.twr)])row.insertCell().textContent=value;
   }
   wrap.append(table);
@@ -997,7 +1044,12 @@ function v8ShowInvestmentMetrics(host,scenarios){
     note.append(document.createTextNode(" "+title+" ölçüsünde eksik tarihsel veri olan sonuçlar boş bırakıldı."));
    }
   }
-  note.className="small";host.append(heading,wrap,sources,note);
+  note.className="small";
+  const interim=result.provisionalReal;
+  if(interim)host.append(heading,wrap,sources,note,create("p","Geçici reel değer "+money(interim.value)+
+   " · Reel kâr / zarar "+money(interim.gain)+" · "+investmentPercent(interim.return)+" basit anapara getirisi"+
+   " · Son kapsanan değerleme "+v51RecentDate(interim.date)+" ("+interim.date+")"));
+  else host.append(heading,wrap,sources,note);
  }
 }
 function v8DepositFields(){
@@ -1010,7 +1062,7 @@ v8DepositFields();
 async function v8RunInvestmentComparison(){
 
  const options=v8InvestmentOptions();
- const requested=v8.compare.map(item=>({name:item.name||item.symbol,symbol:InvestmentData.normalize(item.symbol)}));
+ const requested=v8.compare.map(item=>({name:!item.name||/^yeni senaryo$/i.test(item.name)?item.symbol||"Sembol gir":item.name,symbol:InvestmentData.normalize(item.symbol)}));
  const history=Object.create(null),errors=new Map();
  for(const symbol of new Set(requested.map(item=>item.symbol))){
   if(symbol==="MEVDUAT")continue;
@@ -1049,63 +1101,72 @@ async function v8RunInvestmentComparison(){
 // ===== V7 Personal Finance data =====
 // V7 yapılandırma verileri ayrı tutulur; mevcut butcem_v1 işlem verisini ve Supabase şemasını bozmaz.
 const V7_KEY = scopedKey("butcem_v7_finance");
-function v7Defaults(){return {accounts:[],transfers:[],recurring:[],categoryBudgets:{},goals:[],cloudUpdatedAt:null}}
+function v7Defaults(){return {accounts:[],transfers:[],recurring:[],categoryBudgets:{},monthlyBudgets:{},categoryBudgetMonths:{},goals:[],cloudUpdatedAt:null}}
 function v7Load(){try{const x=JSON.parse(localStorage.getItem(V7_KEY)||"{}");return {...v7Defaults(),...x,accounts:Array.isArray(x.accounts)?x.accounts:[],transfers:Array.isArray(x.transfers)?x.transfers:[],recurring:Array.isArray(x.recurring)?x.recurring:[],categoryBudgets:x.categoryBudgets&&typeof x.categoryBudgets==="object"?x.categoryBudgets:{},goals:Array.isArray(x.goals)?x.goals:[]}}catch(e){return v7Defaults()}}
-let v7=v7Load();
-function v7Save(show=true){v7.cloudUpdatedAt=new Date().toISOString();localStorage.setItem(V7_KEY,JSON.stringify(v7));v7Render();updateAccountSuggestions();queueCloudSync();if(show)v6Toast("Kaydedildi")}
+var v7=v7Load();
+function v7Save(show=true){if(!accountMatches())throw Error("Yerel veriler başka hesaba bağlı.");v7.cloudUpdatedAt=new Date().toISOString();localStorage.setItem(V7_KEY,JSON.stringify(v7));v7Render();updateAccountSuggestions();queueCloudSync();if(show)v6Toast("Kaydedildi")}
 function v7Id(){return crypto.randomUUID?crypto.randomUUID():Date.now()+""+Math.random()}
 function v7AccountName(id){return v7.accounts.find(a=>a.id===id)?.name||""}
-function v7AccountBalance(a){
- let b=Number(a.opening||0);
- state.transactions.forEach(t=>{if((t.cardName||"")!==a.name)return;b+=t.type==="income"?Number(t.amount||0):-Number(t.amount||0)});
- v7.transfers.forEach(t=>{if(t.from===a.id)b-=Number(t.amount||0);if(t.to===a.id)b+=Number(t.amount||0)});
- return b;
-}
+function v7AccountBalance(a){return FinanceFinal.balance(a,state.transactions,v7.transfers.filter(t=>!t.cancelledAt));}
 function v7DaysLabel(day){return `Her ayın ${day}. günü`}
 function v7OpenTab(tab){
  document.querySelectorAll("[data-v7tab]").forEach(b=>b.classList.toggle("active",b.dataset.v7tab===tab));
  document.querySelectorAll(".v7-panel").forEach(p=>p.classList.remove("active"));
  $("#v7"+tab.charAt(0).toUpperCase()+tab.slice(1)+"Panel")?.classList.add("active");
 }
-function v7AccountOptions(selected=""){
- return '<option value="">Seç</option>'+v7.accounts.map(a=>`<option value="${v51Esc(a.id)}" ${a.id===selected?"selected":""}>${v51Esc(a.name)}</option>`).join("");
+function v7AccountOptions(selected="",includeArchived=""){
+ return '<option value="">Seç</option>'+v7.accounts.filter(a=>!a.archived||a.id===includeArchived).map(a=>`<option value="${v51Esc(a.id)}" ${a.id===selected?"selected":""}>${v51Esc(a.name)}</option>`).join("");
 }
 function v7Render(){
  if(!$("#v7AccountsList"))return;
- const balances=v7.accounts.map(a=>({a,b:v7AccountBalance(a)})),total=balances.reduce((s,x)=>s+x.b,0);
- $("#v7AccountSummary").innerHTML=`<div class="v7-summarybox"><span>Hesap sayısı</span><strong>${v7.accounts.length}</strong></div><div class="v7-summarybox"><span>Toplam bakiye*</span><strong>${money(total)}</strong></div><div class="v7-summarybox"><span>Transfer</span><strong>${v7.transfers.length}</strong></div>`;
- $("#v7AccountsList").innerHTML=balances.length?balances.map(({a,b})=>`<div class="v7-account" data-account="${v51Esc(a.id)}"><div class="name">${v51Esc(a.name)}</div><div class="kind">${v51Esc(a.type)}</div><div class="balance ${b<0?"bad":""}">${money(b)}</div><div class="flow">Başlangıç ${money(a.opening||0)}</div></div>`).join(""):`<div class="v7-empty">Henüz hesap yok. Enpara, nakit, kredi kartı gibi kullandığın hesapları ekleyebilirsin.</div>`;
- $("#v7AccountsList").querySelectorAll("[data-account]").forEach(el=>el.onclick=()=>v7OpenAccount(el.dataset.account));
- $("#v7TransferFrom").innerHTML=v7AccountOptions($("#v7TransferFrom").value);$("#v7TransferTo").innerHTML=v7AccountOptions($("#v7TransferTo").value);
+ FinanceFinalUI.renderAccounts();
 
  const subscriptions=v7.recurring.filter(r=>r.type==="expense"&&/abonelik/i.test(r.category||"")).reduce((s,r)=>s+Number(r.amount||0),0);$("#v86Subscriptions").textContent="Abonelikler: "+money(subscriptions)+" / ay · "+money(subscriptions*12)+" / yıl (aylık düzenli abonelik kayıtları)";
- $("#v7RecurringList").innerHTML=v7.recurring.length?v7.recurring.map(r=>`<div class="v7-row"><div class="v7-rowmain"><div class="v7-rowtitle">${v51Esc(r.description)}</div><div class="v7-rowmeta">${r.type==="income"?"Gelir":"Harcama"} · ${money(r.amount)} · ${v51Esc(r.category||"Diğer")} · ${v51Esc(r.account||"Hesap yok")}</div><span class="v7-recurring-badge">${v7DaysLabel(r.day)}</span></div><div class="v7-rowactions"><button class="ghost" data-rec-edit="${v51Esc(r.id)}">Düzenle</button><button class="primary" data-rec-add="${v51Esc(r.id)}">Bu aya ekle</button></div></div>`).join(""):`<div class="v7-empty">Kira, abonelik, maaş, burs gibi her ay tekrarlanan işlemleri burada saklayabilirsin.</div>`;
+ $("#v7RecurringList").innerHTML=v7.recurring.length?v7.recurring.map(r=>`<div class="v7-row"><div class="v7-rowmain"><div class="v7-rowtitle">${v51Esc(r.description)}</div><div class="v7-rowmeta">${r.type==="income"?"Gelir":"Harcama"} · ${money(r.amount)} · ${v51Esc(r.category||"Diğer")} · ${v51Esc(r.account||"Hesap yok")}</div><span class="v7-recurring-badge">${v7RecurringStatus(r)}</span></div><div class="v7-rowactions"><button class="ghost" data-rec-edit="${v51Esc(r.id)}">Düzenle</button><button class="primary" data-rec-add="${v51Esc(r.id)}">Bu aya ekle</button></div></div>`).join(""):`<div class="v7-empty">Kira, abonelik, maaş, burs gibi her ay tekrarlanan işlemleri burada saklayabilirsin.</div>`;
  $("#v7RecurringList").querySelectorAll("[data-rec-edit]").forEach(b=>b.onclick=()=>v7OpenRecurring(b.dataset.recEdit));
  $("#v7RecurringList").querySelectorAll("[data-rec-add]").forEach(b=>b.onclick=()=>v7ApplyRecurring(b.dataset.recAdd));
 
- const monthTx=state.transactions.filter(t=>t.date&&t.date.startsWith(selectedMonth)&&budgetType(t)==="expense");
- const totalLimit=Object.values(v7.categoryBudgets).reduce((s,x)=>s+Math.max(0,Number(x)||0),0);$("#v85CategoryLimit").textContent="Kategori limitleri toplamı: "+money(totalLimit)+(state.monthlyBudget&&totalLimit>state.monthlyBudget?" · Dikkat: aylık bütçeyi aşıyor.":"");
- $("#v7CategoryBudgets").innerHTML=CategoryCatalog.optionsFor("expense").map(cat=>{const lim=Number(v7.categoryBudgets[cat]||0),spent=monthTx.filter(t=>t.category===cat).reduce((s,t)=>s+Number(t.amount||0),0),pct=lim?Math.min(100,spent/lim*100):0;return `<div class="v7-budgetrow"><div class="v7-budgettop"><div><strong>${v51Esc(cat)}</strong><div class="v7-rowmeta">${money(spent)} harcandı${lim?` · ${money(Math.max(0,lim-spent))} kaldı${spent>=lim?" · Limit doldu":spent>=lim*.8?" · %80 uyarısı":""}`:""}</div></div><input data-catbudget="${v51Esc(cat)}" type="number" min="0" step="100" value="${lim||""}" placeholder="Limit" style="width:110px;margin:0"></div>${lim?`<div class="v7-progress"><span style="width:${pct}%"></span></div>`:""}</div>`}).join("");
- $("#v7CategoryBudgets").querySelectorAll("[data-catbudget]").forEach(i=>i.onchange=()=>{const v=Math.max(0,Number(i.value)||0);if(v)v7.categoryBudgets[i.dataset.catbudget]=v;else delete v7.categoryBudgets[i.dataset.catbudget];v7Save(false);v7Render()});
-
- $("#v7GoalsList").innerHTML=v7.goals.length?v7.goals.map(g=>{const target=Number(g.target||0),cur=Number(g.current||0),pct=target?Math.min(100,cur/target*100):0;return `<div class="v7-goal"><strong>${v51Esc(g.name)}</strong><div class="amount">${money(cur)} <span style="font-size:11px;color:var(--muted)">/ ${money(target)}</span></div><div class="v7-progress"><span style="width:${pct}%"></span></div><div class="meta">%${Math.round(pct)}${g.date?` · ${v51Esc(g.date)}`:""}</div><div class="v7-goal-actions"><button class="primary" data-goal-add="${v51Esc(g.id)}">+ Para ekle</button><button class="ghost" data-goal-edit="${v51Esc(g.id)}">Düzenle</button></div></div>`}).join(""):`<div class="v7-empty">Tatil, acil durum fonu, araba veya başka bir hedef oluşturabilirsin.</div>`;
- $("#v7GoalsList").querySelectorAll("[data-goal-edit]").forEach(b=>b.onclick=()=>v7OpenGoal(b.dataset.goalEdit));
- $("#v7GoalsList").querySelectorAll("[data-goal-add]").forEach(b=>b.onclick=()=>{$("#v7GoalAddId").value=b.dataset.goalAdd;$("#v7GoalAddAmount").value="";$("#v7GoalAddDialog").showModal()});
+ FinanceFinalUI.renderCategories();
+ FinanceFinalUI.goalRender();
 }
 function v7OpenAccount(id=""){
- const a=v7.accounts.find(x=>x.id===id);$("#v7AccountId").value=a?.id||"";$("#v7AccountTitle").textContent=a?"Hesabı düzenle":"Hesap ekle";$("#v7AccountName").value=a?.name||"";$("#v7AccountType").value=a?.type||"Banka Hesabı";$("#v7AccountOpening").value=a?.opening??0;$("#v7DeleteAccount").style.display=a?"inline-block":"none";$("#v7AccountDialog").showModal();
+ const a=v7.accounts.find(x=>x.id===id);$("#v7AccountId").value=a?.id||"";$("#v7AccountTitle").textContent=a?"Hesabı düzenle":"Hesap ekle";$("#v7AccountName").value=a?.name||"";$("#v7AccountType").value=a?.type||"Banka Hesabı";$("#v7AccountOpening").value=a?.opening??0;$("#v7DeleteAccount").textContent=a?.archived?"Arşivden çıkar":"Arşivle";$("#v7DeleteAccount").style.display=a?"inline-block":"none";$("#v7AccountDialog").showModal();
 }
 function v7OpenRecurring(id=""){CategoryCatalog.fillLists();
- const r=v7.recurring.find(x=>x.id===id);$("#v7RecurringId").value=r?.id||"";$("#v7RecurringTitle").textContent=r?"Düzenli işlemi düzenle":"Düzenli işlem ekle";$("#v7RecurringType").value=r?.type||"expense";$("#v7RecurringAmount").value=r?.amount||"";$("#v7RecurringDesc").value=r?.description||"";$("#v7RecurringCategory").value=r?.category||"";$("#v7RecurringCategory").setAttribute("list","customCategories-"+$("#v7RecurringType").value);$("#v7RecurringAccount").value=r?.account||"";$("#v7RecurringDay").value=r?.day||1;$("#v7RecurringStart").value=r?.start||today();$("#v7DeleteRecurring").style.display=r?"inline-block":"none";$("#v7RecurringDialog").showModal();
+ const r=v7.recurring.find(x=>x.id===id);$("#v7RecurringId").value=r?.id||"";$("#v7RecurringTitle").textContent=r?"Düzenli işlemi düzenle":"Düzenli işlem ekle";$("#v7RecurringType").value=r?.type||"expense";$("#v7RecurringAmount").value=r?.amount||"";$("#v7RecurringDesc").value=r?.description||"";$("#v7RecurringCategory").value=r?.category||"";$("#v7RecurringCategory").setAttribute("list","customCategories-"+$("#v7RecurringType").value);$("#v7RecurringAccount").value=r?.account||"";$("#v7RecurringDay").value=r?.day||1;$("#v7RecurringStart").value=r?.start||today();$("#v7RecurringFrequency").value=r?.frequency||"monthly";$("#v7RecurringInterval").value=r?.interval||"";$("#v7RecurringEnd").value=r?.end||"";$("#v7DeleteRecurring").style.display=r?"inline-block":"none";$("#v7RecurringDialog").showModal();
 }
 function v7OpenGoal(id=""){
- const g=v7.goals.find(x=>x.id===id);$("#v7GoalId").value=g?.id||"";$("#v7GoalTitle").textContent=g?"Hedefi düzenle":"Hedef ekle";$("#v7GoalName").value=g?.name||"";$("#v7GoalTarget").value=g?.target||"";$("#v7GoalCurrent").value=g?.current??0;$("#v7GoalDate").value=g?.date||"";$("#v7DeleteGoal").style.display=g?"inline-block":"none";$("#v7GoalDialog").showModal();
+ const g=v7.goals.find(x=>x.id===id);$("#v7GoalId").value=g?.id||"";$("#v7GoalTitle").textContent=g?"Hedefi düzenle":"Hedef ekle";$("#v7GoalName").value=g?.name||"";$("#v7GoalTarget").value=g?.target||"";$("#v7GoalCurrent").value=g?.current??0;$("#v7GoalDate").value=g?.date||"";$("#v7GoalCurrency").value=g?.currency||"TRY";$("#v7GoalMonthly").value=g?.monthly??"";$("#v7GoalAnnual").value=g?.annual?g.annual*100:"";$("#v7GoalInflation").value=g?.inflation?g.inflation*100:"";$("#v7GoalSource").replaceChildren();FinanceFinalUI.goalSources(g);$("#v7DeleteGoal").style.display=g?"inline-block":"none";$("#v7GoalDialog").showModal();
 }
-function v7ApplyRecurring(id){
+
+function v7PendingRecurring(rule,month){
+ const prefix="recurring:"+rule.id+":";
+ if(state.transactions.some(t=>t.note===prefix+month))return [];
+ return FinanceFinal.recurringDates(rule,month).filter(date=>
+  !state.transactions.some(t=>t.note===prefix+date));
+}
+function v7RecurringStatus(rule){
+ const due=FinanceFinal.recurringDates(rule,selectedMonth),pending=v7PendingRecurring(rule,selectedMonth);
+ let next=pending[0];
+ for(let i=1;!next&&i<=12;i++)next=v7PendingRecurring(rule,shift(selectedMonth,i))[0];
+ const status=pending.length?(pending[0]<today()?"Gecikti":"Bekliyor"):due.length?"Bu ay eklendi":"Bu ay plan yok";
+ return status+(next?" · Sıradaki "+v51RecentDate(next):"");
+}
+async function v7ApplyRecurring(id){
  const r=v7.recurring.find(x=>x.id===id);if(!r)return;
- const [y,m]=selectedMonth.split("-").map(Number),day=Math.min(Number(r.day||1),new Date(y,m,0).getDate()),date=`${selectedMonth}-${String(day).padStart(2,"0")}`;
- const marker=`recurring:${r.id}:${selectedMonth}`;if(state.transactions.some(t=>t.note===marker)){v6Toast("Bu düzenli işlem bu aya zaten eklendi");return}
- state.transactions.push({id:v7Id(),type:r.type,amount:Number(r.amount),category:r.category||(r.type==="income"?"Diğer Gelir":"Diğer"),payment:"Havale / EFT",cardName:r.account||"",description:r.description,note:marker,date,updatedAt:new Date().toISOString()});save();v7Render();v5Refresh();v6Toast(`${r.description} ${v51MonthLabel(selectedMonth)} ayına eklendi`);
+ const date=v7PendingRecurring(r,selectedMonth)[0];
+ if(!date){v6Toast("Bu ay bekleyen düzenli işlem yok.");return;}
+ if(date>today()){v6Toast("Planlanan tarih henüz gelmedi: "+v51RecentDate(date));return;}
+ const marker="recurring:"+r.id+":"+date;
+ const owner=currentUser?.id||null;
+ const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(marker)));
+ bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+ const hex=Array.from(bytes.slice(0,16),b=>b.toString(16).padStart(2,"0")).join("");
+ const transactionId=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+ if(!accountMatches()||(currentUser?.id||null)!==owner||deletedIds().has(transactionId)||state.transactions.some(t=>t.note===marker||t.id===transactionId))return;
+ state.transactions.push({id:transactionId,type:r.type,amount:Number(r.amount),category:r.category||(r.type==="income"?"Diğer Gelir":"Diğer"),
+  payment:"Havale / EFT",cardName:r.account||"",description:r.description,note:marker,date,updatedAt:new Date().toISOString()});
+ save();v7Render();v5Refresh();v6Toast(r.description+" · "+v51RecentDate(date)+" eklendi");
 }
 
 // ===== V6 yardımcıları =====
@@ -1161,11 +1222,11 @@ function v5Refresh(){
  const key=selectedMonth, tx=state.transactions.filter(t=>t.date&&t.date.startsWith(key));
  const inc=tx.filter(t=>budgetType(t)==="income").reduce((a,t)=>a+Number(t.amount||0),0);
  const ex=tx.filter(t=>budgetType(t)==="expense").reduce((a,t)=>a+Number(t.amount||0),0);
- const net=inc-ex, budget=Number(state.monthlyBudget||0), remaining=budget?budget-ex:null;
+ const net=inc-ex, budget=FinanceFinalUI.monthly(key),budgetStatus=FinanceFinal.budget(budget,ex),remaining=budgetStatus.remaining;
  const q=s=>document.querySelector(s);
  const prevTx=state.transactions.filter(t=>t.date?.startsWith(shift(key,-1))),prevEx=prevTx.filter(t=>budgetType(t)==="expense").reduce((s,t)=>s+Number(t.amount||0),0),prevInc=prevTx.filter(t=>budgetType(t)==="income").reduce((s,t)=>s+Number(t.amount||0),0);
- q("#v85MonthlyCompare").textContent=prevTx.length?"Önceki ay (tam ay): Gelir "+money(prevInc)+" · Harcama "+money(prevEx)+" · Harcama farkı "+(ex-prevEx>0?"+":"")+money(ex-prevEx):"Önceki ay için kayıt yok.";
- const warning=q("#v85BudgetWarning");warning.textContent=budget&&ex>=budget?"Bütçe limitine ulaştın: "+Math.round(ex/budget*100)+"%":budget&&ex>=budget*.8?"Bütçenin %80'i veya daha fazlası kullanıldı.":"";warning.hidden=!warning.textContent;
+ q("#v85MonthlyCompare").textContent=prevTx.length?"Önceki ay (tam ay): Gelir "+money(prevInc)+" · Harcama "+money(prevEx)+" · Gelir farkı "+money(inc-prevInc)+" · Harcama farkı "+money(ex-prevEx):"Önceki ay için kayıt yok.";
+ const warning=q("#v85BudgetWarning");warning.textContent=budgetStatus.over>0?"Bütçe aşımı "+money(budgetStatus.over)+(budgetStatus.overRate===null?"":" · "+investmentPercent(budgetStatus.overRate)):budgetStatus.usage>=.8?budgetStatus.status:"";warning.hidden=!warning.textContent;
  q("#v5Income").textContent=money(inc);q("#v5Expense").textContent=money(ex);q("#v5Net").textContent=money(net);
  q("#v5Net").className=net>=0?"good":"bad";q("#v5Saving").textContent=inc>0?`%${Math.round(net/inc*100)}`:"—";
  document.querySelectorAll(".v51-stat-delta").forEach((el,i)=>{if(i<2)el.textContent=key===currentMonth()?"Bu ay":"Seçili ay"});
@@ -1176,11 +1237,11 @@ function v5Refresh(){
  q("#v53NextMonth").disabled=key>=currentMonth();
  q("#v6ThisMonth").style.display=isCurrent?"none":"inline-block";
  q("#v6MonthPicker").max=currentMonth();q("#v6MonthPicker").value=key;
- if(budget){
+ if(budget!==null){
    q("#v5MainValue").textContent=money(remaining);
    q("#v5MainValue").className="v5-hero-value "+(remaining<0?"bad":"");
-   q("#v5MainSub").textContent=remaining>=0?`${money(budget)} bütçenin ${Math.min(100,Math.round(ex/budget*100))}%'i kullanıldı`:`Bütçe ${money(Math.abs(remaining))} aşıldı`;
-   q("#v51BudgetBar").style.width=Math.min(100,ex/budget*100)+"%";
+   q("#v5MainSub").textContent=remaining>=0?`${money(budget)} bütçenin ${budgetStatus.usage===null?0:new Intl.NumberFormat("tr-TR",{maximumFractionDigits:2}).format(budgetStatus.usage*100)}%'i kullanıldı`:`Bütçe ${money(Math.abs(remaining))} aşıldı`;
+   q("#v51BudgetBar").style.width=budgetStatus.width+"%";
  }else{
    q("#v5MainValue").textContent=money(net);
    q("#v5MainValue").className="v5-hero-value "+(net<0?"bad":"");
@@ -1345,7 +1406,7 @@ function v83AutoSnapshot(){try{
  else{v8.cloudUpdatedAt=new Date().toISOString();localStorage.setItem(V8_KEY,JSON.stringify(v8));queueCloudSync()}
 }catch(e){console.warn("Otomatik portföy snapshot alınamadı",e)}}
 function v83PeriodStart(period,end=new Date()){
- const d=new Date(end); if(period==="1d")d.setDate(d.getDate()-1); else if(period==="1w")d.setDate(d.getDate()-7); else if(period==="1m")d.setMonth(d.getMonth()-1); else if(period==="3m")d.setMonth(d.getMonth()-3); else if(period==="6m")d.setMonth(d.getMonth()-6); else if(period==="1y")d.setFullYear(d.getFullYear()-1); else d.setFullYear(d.getFullYear()-5); return d.toISOString().slice(0,10)
+ const d=new Date(end); if(period==="1d")d.setDate(d.getDate()-1); else if(period==="1w")d.setDate(d.getDate()-7); else if(period==="1m")d.setMonth(d.getMonth()-1); else if(period==="3m")d.setMonth(d.getMonth()-3); else if(period==="6m")d.setMonth(d.getMonth()-6); else if(period==="1y")d.setFullYear(d.getFullYear()-1); else d.setFullYear(d.getFullYear()-(period==="3y"?3:5)); return d.toISOString().slice(0,10)
 }
 function v83Pct(a,b){return b>0?(a/b-1)*100:null}
 function v83FmtPct(x){return x==null||!isFinite(x)?"—":`${x>=0?"+":""}${x.toFixed(2)}%`}
@@ -1364,20 +1425,45 @@ async function v83Inflation(start,end){try{const out=await v81Market("inflation"
 function v83Symbol(a){if(a.type==="gold")return "GRAM";return String(a.symbol||"").toUpperCase()}
 function v83AssetLabel(a){return `${a.name}${a.symbol?` · ${a.symbol}`:""}`}
 function v83Populate(){const sel=$("#v83AssetSelect");if(!sel)return;const old=sel.value;sel.innerHTML=v8.assets.map(a=>`<option value="${v51Esc(a.id)}">${v51Esc(v83AssetLabel(a))}</option>`).join("")||'<option value="">Önce portföye varlık ekle</option>';if(v8.assets.some(a=>a.id===old))sel.value=old;$("#v83CustomEnd").value=v83.customEnd||today();$("#v83CustomStart").value=v83.customStart||v83PeriodStart("1y");document.querySelectorAll("[data-v83p]").forEach(b=>b.classList.toggle("active",b.dataset.v83p===v83.period))}
-async function v83Analyze(start,end,force=false){
- const sel=$("#v83AssetSelect"),a=v8.assets.find(x=>x.id===sel?.value)||v8.assets[0]; if(!a){$("#v83MainResult").innerHTML='<div class="v8-warning">Önce portföye bir varlık ekle.</div>';return}
- const sym=v83Symbol(a); if(!sym){$("#v83MainResult").innerHTML='<div class="v8-warning">Bu varlığın sembolünü eklemen gerekiyor.</div>';return}
- $("#v83MainResult").innerHTML='<div class="v8-hint">Geçmiş fiyatlar ve benchmarklar hesaplanıyor…</div>';
- const safe=async(fn)=>{try{return await fn()}catch(e){return {pct:null,error:e.message}}};
- const [asset,gold,usd,inf]=await Promise.all([safe(()=>v83ReturnAsset(a,start,end)),safe(()=>v83Return("GRAM",start,end)),safe(()=>v83Return("USD/TRY",start,end)),v83Inflation(start,end)]);
- const real=(asset.pct!=null&&inf.pct!=null)?(((1+asset.pct/100)/(1+inf.pct/100)-1)*100):null;
- $("#v83Range").textContent=`${asset.start?.date||start} → ${asset.end?.date||end}`;
- $("#v83MainResult").innerHTML=`<div class="v5-kicker">${v51Esc(v83AssetLabel(a))}</div><div class="v83-herochange ${v83Class(asset.pct)}">${v83FmtPct(asset.pct)}</div><div class="v83-real ${v83Class(real)}">Reel getiri: <b>${v83FmtPct(real)}</b>${asset.pct!=null&&gold.pct!=null?` · Altın bazında ${v83FmtPct((1+asset.pct/100)/(1+gold.pct/100)*100-100)}`:""}</div>`;
- const cards=[['Seçili varlık',asset.pct,asset.start?.close&&asset.end?.close?`${asset.start.close.toFixed(2)} → ${asset.end.close.toFixed(2)}`:''],['Gram altın',gold.pct,'XAU/USD × USD/TRY'],['USD / TRY',usd.pct,'TL karşısında'],['TÜFE',inf.pct,inf.ok?'Açıklanan endeks verisi':'EVDS bağlantısı bekleniyor']];
- $("#v83Benchmarks").innerHTML=cards.map(([n,p,s])=>`<div class="v83-bench"><span>${n}</span><strong class="${v83Class(p)}">${v83FmtPct(p)}</strong><small>${v51Esc(s)}</small></div>`).join('');
- $("#v83InflationNote").textContent=inf.ok?`TCMB EVDS · TÜFE endeks dönemi: ${inf.start||"—"} → ${inf.end||"—"}. Reel getiri bileşik formülle hesaplanır.`:`TÜFE henüz bağlanmadı: ${inf.error||'Enflasyon veri bağlantısı henüz hazır değil.'}`;
- const rows=[];for(const x of v8.assets){const xs=v83Symbol(x);if(!xs)continue;const r=await safe(()=>v83ReturnAsset(x,start,end));const total=v83AssetTotalPL(x).pct;rows.push({x,p:r.pct,total,value:v8AssetValueTry(x),error:r.error||null})}
- rows.sort((a,b)=>(b.p??-999)-(a.p??-999));$("#v83AssetTable").innerHTML=`<table class="v83-table"><thead><tr><th>Varlık</th><th>Dönem (TL)</th><th>Reel (TÜFE)</th><th>Toplam</th><th>Güncel değer</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${v51Esc(v83AssetLabel(r.x))}</td><td class="${v83Class(r.p)}"><b>${v83FmtPct(r.p)}</b></td><td>${v83FmtPct(r.p!=null&&inf.pct!=null?((1+r.p/100)/(1+inf.pct/100)-1)*100:null)}</td><td class="${v83Class(r.total)}">${v83FmtPct(r.total)}</td><td>${money(r.value)}</td></tr>`).join('')}</tbody></table>`;
+
+let v83AnalysisRequest=0;
+async function v83Analyze(start,end){
+ const request=++v83AnalysisRequest,selected=v8.assets.find(x=>x.id===$("#v83AssetSelect").value);
+ const search=InvestmentData.normalize($("#v83MarketSymbol").value),symbol=search||(selected?v83Symbol(selected):"");
+ const status=$("#v83MainResult"),metrics=$("#v83InvestmentMetrics"),chart=$("#v83InvestmentChart");
+ for(const output of [metrics,chart,$("#v83Benchmarks"),$("#v83InflationNote"),$("#v83AssetTable")])output.replaceChildren();
+ $("#v83Range").textContent="—";
+ if(!symbol&&!(selected?.type==="deposit"&&selected.deposit)){
+  status.textContent="Portföyünden bir varlık seç veya bir piyasa sembolü gir.";return;
+ }
+ status.textContent="Tarihsel değerler hesaplanıyor…";
+ try{
+  if(!InvestmentEngine.date(start)||!InvestmentEngine.date(end)||start>=end||end>today())throw Error("Geçerli bir geçmiş tarih aralığı seç.");
+  let result;
+  const name=search||(selected?.name||symbol);
+  if(!search&&selected?.type==="deposit"&&selected.deposit){
+   const d=selected.deposit;
+   if(selected.currency!=="TRY")throw Error("Bu tarihsel mevduat görünümü TL sözleşmeleri içindir.");
+   const first=start<d.start?d.start:start;
+   if(first>=end)throw Error("Mevduat başlangıcından sonra bir bitiş tarihi seç.");
+   const dates=(Date.parse(end)-Date.parse(first))/86400000;
+   if(dates>7306)throw Error("Performans aralığı en fazla 20 yıl olabilir.");
+   const points=[];
+   for(let i=0;i<=dates;i++){
+    const date=InvestmentEngine.addDays(first,i),snapshot=InvestmentAssets.estimate(d,date);
+    if(snapshot.unavailable)throw Error("Mevduat geçmişi hesaplama sınırını aşıyor.");
+    const value=snapshot.value+snapshot.paid,initial=points[0]?.value??value;
+    points.push({date,value,flow:i===0?value:0,invested:initial,gain:value-initial,return:value/initial-1,quotes:[]});
+   }
+   result=InvestmentEngine.measure({start:first,end,points},await InvestmentData.benchmarks(first,end));
+  }else result=await v8InvestmentRun([{symbol,weight:100}],{...v8InvestmentOptions(),start,end,capital:100000,
+   contribution:0,cashFlows:[],frequency:"none",rebalance:"none",fee:0,allowLegacy:false});
+  if(request!==v83AnalysisRequest)return;
+  $("#v83Range").textContent=result.start+" → "+result.end;
+  status.textContent=selected?.type==="deposit"&&!search?"Sözleşme verisiyle hesaplanan performans. Açık vade faizi tahminidir.":
+   "100.000 TL başlangıçlı fiyat senaryosu · Temettü ayrıca eklenmez.";
+  const scenarios=[{name,result}];v8ShowInvestmentMetrics(metrics,scenarios);InvestmentChart.render(chart,scenarios);
+ }catch(error){if(request===v83AnalysisRequest)status.textContent=error.message;}
 }
 async function v83Run(){const end=today(),start=v83.period==="all"?(v8.snapshots[0]?.date||v83PeriodStart("all")):v83PeriodStart(v83.period);await v83Analyze(start,end)}
 
@@ -1402,7 +1488,7 @@ function v5Init(){
  document.querySelector("#v6AssetsSettings").onclick=()=>$("#settingsBtn").click();
  document.querySelectorAll("[data-v8tab]").forEach(b=>b.onclick=()=>{v8OpenTab(b.dataset.v8tab);if(b.dataset.v8tab==="performance"){v83Populate();v83Run().catch(e=>v6Toast(e.message))}});
  document.querySelectorAll("[data-v83p]").forEach(b=>b.onclick=()=>{v83.period=b.dataset.v83p;v83Save();v83Populate();v83Run().catch(e=>v6Toast(e.message))});
- $("#v83AssetSelect").onchange=()=>v83Run().catch(e=>v6Toast(e.message));
+ $("#v83MarketSymbol").addEventListener("change",()=>v83Run());$("#v83AssetSelect").onchange=()=>{$("#v83MarketSymbol").value="";v83Run().catch(e=>v6Toast(e.message));};
  $("#v83Refresh").onclick=()=>{v81Cache={};v81CacheSave();v83Run().catch(e=>v6Toast(e.message))};
  $("#v83RunCustom").onclick=()=>{v83.customStart=$("#v83CustomStart").value;v83.customEnd=$("#v83CustomEnd").value;v83Save();if(!v83.customStart||!v83.customEnd||v83.customStart>=v83.customEnd){v6Toast("Tarih aralığını kontrol et");return}v83Analyze(v83.customStart,v83.customEnd).catch(e=>v6Toast(e.message))};
  document.querySelectorAll("[data-measure]").forEach(b=>b.onclick=()=>{v8.measure=b.dataset.measure;v8Save(false)});
@@ -1415,7 +1501,7 @@ function v5Init(){
 
  $("#v8AssetForm").onsubmit=e=>{e.preventDefault();const id=$("#v8AssetId").value,existing=v8.assets.find(x=>x.id===id)||{},a={...existing,id:id||v7Id(),name:$("#v8AssetName").value.trim(),type:$("#v8AssetType").value,symbol:$("#v8AssetSymbol").value.trim().toUpperCase(),qty:Number($("#v8AssetQty").value)||0,price:Number($("#v8AssetPrice").value)||0,currency:$("#v8AssetCurrency").value,cost:Number($("#v8AssetCost").value)||0,prev:Number($("#v8AssetPrev").value)||0,note:$("#v8AssetNote").value.trim(),exchange:v81PickedMarket?.exchange||existing.exchange||"",mic_code:v81PickedMarket?.mic_code||existing.mic_code||""};try{InvestmentAssets.enrich(a,existing);}catch(error){v6Toast(error.message);return;}if(a.type==="gold"&&a.valuationMode!=="manual"){a.symbol=a.symbol||"GRAM";a.currency="TRY";if(Number(v8.rates.gramGold)>0)a.price=Number(v8.rates.gramGold);if(Number(v8.market?.gramGoldPrev)>0)a.prev=Number(v8.market.gramGoldPrev)}const i=v8.assets.findIndex(x=>x.id===id);if(i>=0)v8.assets[i]=a;else v8.assets.push(a);$("#v8AssetDialog").close();v8Save()};
  $("#v8DeleteAsset").onclick=()=>{const id=$("#v8AssetId").value;if(!id||!confirm("Bu varlık silinsin mi?"))return;v8.assets=v8.assets.filter(a=>a.id!==id);$("#v8AssetDialog").close();v8Save()};
- $("#v8SaveRates").onclick=()=>{v8.rates.usdtry=Math.max(.0001,Number($("#v8UsdTry").value)||1);v8.rates.gramGold=Math.max(.0001,Number($("#v8GramGold").value)||1);v8Save()};
+ $("#v8SaveRates").onclick=()=>{const usd=Number($("#v8UsdTry").value),gold=Number($("#v8GramGold").value);if(!(usd>0&&gold>0)){v6Toast("İki ölçüt için de pozitif fiyat gir.");return;}v8.rates.usdtry=usd;v8.rates.gramGold=gold;v8Save()};
  $("#v84FillRates").onclick=v84FillRates;
  $("#v8TakeSnapshot").onclick=()=>{try{v83UpsertSnapshot(today(),v8TotalTry(),{auto:false,force:true});v8Save()}catch(e){v6Toast(e.message)}};
  $("#v8PriceCsv").onchange=async e=>{const f=e.target.files?.[0];if(!f)return;try{const parsed=v8ParseCsv(await f.text());v8Prices={...v8Prices,...parsed};localStorage.setItem(V8_PRICE_KEY,JSON.stringify(v8Prices));v8PriceInfo();v6Toast("Fiyat geçmişi yüklendi")}catch(err){alert("CSV okunamadı. date,symbol,close başlıklarını kontrol et.")}finally{e.target.value=""}};
@@ -1424,10 +1510,10 @@ function v5Init(){
  $("#v8RunBacktest").onclick=async()=>{
   const button=$("#v8RunBacktest"),status=$("#v81HistoryStatus");button.disabled=true;status.textContent="Tarihli fiyatlar hazırlanıyor…";
   try{v8ShowBacktest(await v8InvestmentRun(v8.btRows,v8InvestmentOptions()));status.textContent="Tarihli fiyatlarla hesaplandı.";}
-  catch(error){status.textContent=error.message;$("#v8BtStats").replaceChildren();v8DrawChart(null);}
+  catch(error){status.textContent=error.message;for(const id of ["v8BtStats","investmentBacktestMetrics","investmentBacktestPeriods"])$("#"+id).replaceChildren();$("#v8BtRange").textContent="—";v8DrawChart(null);}
   finally{button.disabled=false;}
  };
- $("#v8AddCompare").onclick=()=>{v8.compare.push({name:"Yeni senaryo",symbol:""});v8Save(false)};
+ $("#v8AddCompare").onclick=()=>{v8.compare.push({name:"",symbol:""});v8Save(false)};
  $("#v8RunCompare").onclick=async()=>{
   const button=$("#v8RunCompare");button.disabled=true;
   try{await v8RunInvestmentComparison();}finally{button.disabled=false;}
@@ -1441,15 +1527,58 @@ function v5Init(){
  document.querySelectorAll("[data-v7tab]").forEach(b=>b.onclick=()=>v7OpenTab(b.dataset.v7tab));
  $("#v7AddAccount").onclick=()=>v7OpenAccount();$("#v7AddRecurring").onclick=()=>v7OpenRecurring();$("#v7AddGoal").onclick=()=>v7OpenGoal();
  $("#v7TransferDate").value=today();
- $("#v7AccountForm").onsubmit=e=>{e.preventDefault();const id=$("#v7AccountId").value,a={id:id||v7Id(),name:$("#v7AccountName").value.trim(),type:$("#v7AccountType").value,opening:Number($("#v7AccountOpening").value)||0};if(!a.name)return;const i=v7.accounts.findIndex(x=>x.id===id);if(i>=0){const oldName=v7.accounts[i].name;v7.accounts[i]=a;if(oldName!==a.name)state.transactions.forEach(t=>{if(t.cardName===oldName)t.cardName=a.name});save()}else v7.accounts.push(a);$("#v7AccountDialog").close();v7Save()};
- $("#v7DeleteAccount").onclick=()=>{const id=$("#v7AccountId").value,a=v7.accounts.find(x=>x.id===id);if(!a||!confirm(`"${a.name}" hesabı silinsin mi? İşlem kayıtları silinmez.`))return;v7.accounts=v7.accounts.filter(x=>x.id!==id);v7.transfers=v7.transfers.filter(t=>t.from!==id&&t.to!==id);$("#v7AccountDialog").close();v7Save()};
- $("#v7DoTransfer").onclick=()=>{const from=$("#v7TransferFrom").value,to=$("#v7TransferTo").value,amount=Number($("#v7TransferAmount").value),date=$("#v7TransferDate").value||today();if(!from||!to||from===to||!(amount>0)){v6Toast("Gönderen, alan ve tutarı kontrol et");return}v7.transfers.push({id:v7Id(),from,to,amount,date,description:$("#v7TransferDesc").value.trim()});$("#v7TransferAmount").value="";$("#v7TransferDesc").value="";v7Save()};
- $("#v7RecurringType").onchange=()=>$("#v7RecurringCategory").setAttribute("list","customCategories-"+$("#v7RecurringType").value);
- $("#v7RecurringForm").onsubmit=e=>{e.preventDefault();const id=$("#v7RecurringId").value,r={id:id||v7Id(),type:$("#v7RecurringType").value,amount:Number($("#v7RecurringAmount").value),description:$("#v7RecurringDesc").value.trim(),category:$("#v7RecurringCategory").value.trim(),account:$("#v7RecurringAccount").value.trim(),day:Math.min(31,Math.max(1,Number($("#v7RecurringDay").value)||1)),start:$("#v7RecurringStart").value||today()};const i=v7.recurring.findIndex(x=>x.id===id);if(i>=0)v7.recurring[i]=r;else v7.recurring.push(r);$("#v7RecurringDialog").close();v7Save()};
+
+ FinanceFinalUI.setup();
+ $("#v7AccountForm").onsubmit=e=>{
+  e.preventDefault();
+  const id=$("#v7AccountId").value,old=v7.accounts.find(a=>a.id===id),name=$("#v7AccountName").value.trim();
+  const key=name.normalize("NFC").toLocaleLowerCase("tr-TR");
+  if(!name||v7.accounts.some(a=>a.id!==id&&[a.name,...(a.aliases||[])].some(x=>x.normalize("NFC").toLocaleLowerCase("tr-TR")===key))){
+   v6Toast("Bu ad başka bir hesapta kullanılıyor.");return;
+  }
+  const account={...old,id:id||v7Id(),name,type:$("#v7AccountType").value,opening:Number($("#v7AccountOpening").value)||0};
+  if(old){
+   if(old.name!==name)account.aliases=[...new Set([...(old.aliases||[]),old.name])];
+   Object.assign(old,account);
+  }else v7.accounts.push(account);
+  $("#v7AccountDialog").close();v7Save();
+ };
+ $("#v7DeleteAccount").onclick=()=>{
+  const account=v7.accounts.find(a=>a.id===$("#v7AccountId").value);
+  if(!account)return;
+  account.archived=!account.archived;
+  $("#v7AccountDialog").close();v7Save();
+ };
+  $("#v7RecurringType").onchange=()=>$("#v7RecurringCategory").setAttribute("list","customCategories-"+$("#v7RecurringType").value);
+ $("#v7RecurringForm").onsubmit=e=>{e.preventDefault();const id=$("#v7RecurringId").value,r={id:id||v7Id(),type:$("#v7RecurringType").value,amount:Number($("#v7RecurringAmount").value),description:$("#v7RecurringDesc").value.trim(),category:$("#v7RecurringCategory").value.trim(),account:$("#v7RecurringAccount").value.trim(),day:Math.min(31,Math.max(1,Number($("#v7RecurringDay").value)||1)),start:$("#v7RecurringStart").value||today(),end:$("#v7RecurringEnd").value,frequency:$("#v7RecurringFrequency").value,interval:Number($("#v7RecurringInterval").value)};if(r.end&&r.end<r.start||r.frequency==="days"&&!(r.interval>0)){v6Toast("Tekrar aralığını ve bitiş tarihini kontrol et.");return;}const i=v7.recurring.findIndex(x=>x.id===id);if(i>=0)v7.recurring[i]=r;else v7.recurring.push(r);$("#v7RecurringDialog").close();v7Save()};
  $("#v7DeleteRecurring").onclick=()=>{const id=$("#v7RecurringId").value;if(!id||!confirm("Bu düzenli işlem silinsin mi? Daha önce oluşturulan işlemler kalır."))return;v7.recurring=v7.recurring.filter(x=>x.id!==id);$("#v7RecurringDialog").close();v7Save()};
- $("#v7GoalForm").onsubmit=e=>{e.preventDefault();const id=$("#v7GoalId").value,g={id:id||v7Id(),name:$("#v7GoalName").value.trim(),target:Number($("#v7GoalTarget").value),current:Number($("#v7GoalCurrent").value)||0,date:$("#v7GoalDate").value};const i=v7.goals.findIndex(x=>x.id===id);if(i>=0)v7.goals[i]=g;else v7.goals.push(g);$("#v7GoalDialog").close();v7Save()};
+
+ $("#v7GoalForm").onsubmit=e=>{
+  e.preventDefault();
+  const id=$("#v7GoalId").value,old=v7.goals.find(g=>g.id===id),currency=$("#v7GoalCurrency").value;
+  if(old&&old.current>0&&(old.currency||"TRY")!==currency){
+   v6Toast("Ölçü birimini değiştirmek için yeni hedef oluştur.");return;
+  }
+  const goal={...old,id:id||v7Id(),name:$("#v7GoalName").value.trim(),target:Number($("#v7GoalTarget").value),
+   current:Number($("#v7GoalCurrent").value)||0,date:$("#v7GoalDate").value,currency,
+   source:$("#v7GoalSource").value,monthly:Number($("#v7GoalMonthly").value)||0,annual:Number($("#v7GoalAnnual").value)/100,
+   inflation:Number($("#v7GoalInflation").value)/100};
+  if(!goal.name||!FinanceFinal.goal(goal,today()))return;
+  if(old)Object.assign(old,goal);else v7.goals.push(goal);
+  $("#v7GoalDialog").close();v7Save();
+ };
  $("#v7DeleteGoal").onclick=()=>{const id=$("#v7GoalId").value;if(!id||!confirm("Bu hedef silinsin mi?"))return;v7.goals=v7.goals.filter(x=>x.id!==id);$("#v7GoalDialog").close();v7Save()};
- $("#v7GoalAddForm").onsubmit=e=>{e.preventDefault();const g=v7.goals.find(x=>x.id===$("#v7GoalAddId").value),amt=Number($("#v7GoalAddAmount").value);if(g&&amt>0){g.current=Number(g.current||0)+amt;$("#v7GoalAddDialog").close();v7Save();try{FinanceRecords.put("goalContribution",{goalId:g.id,date:today(),amount:FinanceMath.cents(amt)});}catch{v6Toast("Hedef güncellendi. Katkı geçmişi saklanamadı.");}}};
+
+ $("#v7GoalAddForm").onsubmit=e=>{
+  e.preventDefault();const g=v7.goals.find(x=>x.id===$("#v7GoalAddId").value),amt=Number($("#v7GoalAddAmount").value);
+  const sign=$("#v7GoalMovementSign").value==="-1"?-1:1;
+  if(!g||g.archived||g.source||!(amt>0)||Number(g.current||0)+amt*sign<0){v6Toast("Tutar hedef bakiyesini aşmamalı.");return;}
+  const movement=FinanceMath.cents(amt);
+  try{FinanceRecords.put("goalContribution",{goalId:g.id,date:today(),amount:movement,direction:sign===-1?"withdrawal":"deposit"});}
+  catch{v6Toast("Birikim hareketi kaydedilemedi.");return;}
+  g.current=(FinanceMath.cents(g.current||0)+movement*sign)/100;
+  $("#v7GoalAddDialog").close();v7Save();
+ };
  v7Render();
  if($("#v7FinanceBackup"))$("#v7FinanceBackup").onclick=()=>download(`butcem-finans-v7-${today()}.json`,JSON.stringify({app:"Bütçem",version:7,exportedAt:new Date().toISOString(),finance:v7},null,2),"application/json");
  if($("#v7FinanceRestore"))$("#v7FinanceRestore").onchange=async e=>{const f=e.target.files?.[0];if(!f)return;try{const x=JSON.parse(await f.text()),data=x.finance||x;if(!data||!Array.isArray(data.accounts))throw new Error();if(!confirm("V7 finans verisi bu yedekle değiştirilsin mi? Ana işlemler etkilenmez."))return;v7={...v7Defaults(),...data};v7Save()}catch(err){alert("Finans yedeği okunamadı.")}finally{e.target.value=""}};

@@ -47,26 +47,45 @@ const FinanceUI = (() => {
   const svg=document.createElementNS(ns,"svg"), caption=el("figcaption"), control=el("input");
   const w=640,h=190,pad=14;
   svg.setAttribute("viewBox","0 0 640 190");svg.setAttribute("aria-hidden","true");
-  const values=points.flatMap(p=>series.map(s=>Number(p[s.key])));
+  if(!points.length){figure.append(el("p","Grafik için veri yok."));return figure;}
+  const legend=el("div");legend.className="investment-controls";
+  const entries=[];
+  const values=points.flatMap(p=>series.map(s=>p[s.key])).filter(Number.isFinite);
   const min=Math.min(0,...values), span=Math.max(1,...values)-min;
   const x=i=>pad+i*(w-2*pad)/Math.max(1,points.length-1);
   const y=value=>h-pad-(value-min)*(h-2*pad)/span;
   const colors=["var(--chart-income)","var(--chart-expense)","var(--accent)"];
   for(const [index,s] of series.entries()){
    const path=document.createElementNS(ns,"polyline");
-   path.setAttribute("points",points.map((p,i)=>x(i)+","+y(p[s.key])).join(" "));
+   path.setAttribute("points",points.filter(p=>Number.isFinite(p[s.key])).map(p=>x(points.indexOf(p))+","+y(p[s.key])).join(" "));
    path.setAttribute("fill","none");path.setAttribute("stroke",colors[index]);path.setAttribute("stroke-width","2");
    if(index)path.setAttribute("stroke-dasharray","5 3");
-   svg.append(path);
+   const dot=document.createElementNS(ns,"circle");dot.setAttribute("r","4");dot.setAttribute("fill",colors[index%colors.length]);
+   const name=s.label||({balance:"Nominal servet",real:"Reel satın alma gücü",invested:"Yatırılan anapara",propertyValue:"Gayrimenkul",alternative:"Alternatif yatırım"}[s.key]||s.key);
+   const label=el("label",name),toggle=el("input");toggle.type="checkbox";toggle.checked=true;label.prepend(toggle);label.style.borderColor=colors[index%colors.length];legend.append(label);
+   entries.push({path,dot,toggle,key:s.key,name,color:colors[index%colors.length]});
+   toggle.onchange=()=>update(Number(control.value));svg.append(path,dot);
   }
   const marker=document.createElementNS(ns,"line");
   marker.setAttribute("y1",pad);marker.setAttribute("y2",h-pad);marker.setAttribute("stroke","currentColor");svg.append(marker);
   control.type="range";control.min=0;control.max=points.length-1;control.step=1;control.value=points.length-1;
   control.setAttribute("aria-label","Grafikte dönem seç");
-  const update=index=>{control.value=index;marker.setAttribute("x1",x(index));marker.setAttribute("x2",x(index));caption.textContent=detail(points[index],index);};
+
+  const update=index=>{
+   control.value=index;marker.setAttribute("x1",x(index));marker.setAttribute("x2",x(index));
+   caption.replaceChildren(el("strong",detail(points[index],index)));
+   for(const item of entries){
+    const v=points[index][item.key],visible=item.toggle.checked&&Number.isFinite(v);
+    item.path.style.display=item.toggle.checked?"":"none";
+    item.dot.style.display=visible?"":"none";
+    if(!visible)continue;
+    item.dot.setAttribute("cx",x(index));item.dot.setAttribute("cy",y(v));
+    const label=el("span"," · "+item.name+" "+money(v));label.style.color=item.color;caption.append(label);
+   }
+  };
   const pick=event=>{const box=svg.getBoundingClientRect();update(Math.max(0,Math.min(points.length-1,Math.round(((event.clientX-box.left)/box.width*w-pad)/(w-2*pad)*(points.length-1)))));};
   control.oninput=()=>update(Number(control.value));svg.onpointermove=pick;svg.onpointerdown=pick;
-  update(points.length-1);figure.className="fi-chart";figure.append(svg,control,caption);
+  update(points.length-1);figure.className="fi-chart";figure.append(legend,svg,control,caption);
   return figure;
  }
  const monthsText=value=>value===null?"100 yıl içinde ulaşılamıyor":value===0?"Hedefe ulaşıldı":number(value,0)+" ay";
@@ -94,6 +113,8 @@ const FinanceUI = (() => {
   };
   const projection=tool("Servet projeksiyonu",[
    ...investment(),...rates(),percentField("inflation","Yıllık enflasyon (%)"),percentField("raise","Yıllık katkı artışı (%)"),
+   field("scenarioTax","Pozitif yıllık kazançtan varsayımsal vergi (%)",0,{min:0,max:100}),
+   field("scenarioCost","Yıllık portföy maliyeti (%)",0,{min:0,max:99}),
    field("years","Yıl",10,{min:1,max:100,step:1}),field("age","Başlangıç yaşı","",{optional:true,max:120}),
    field("timing","Katkı zamanı","end",{choices:{end:"Ay sonunda",start:"Ay başında"}}),
    field("unit","Görüntüleme birimi","TRY",{choices:currency}),
@@ -110,14 +131,18 @@ const FinanceUI = (() => {
     irregular[Number(match[1])]=cents(match[2].replace(",","."));
    }
    const options={principal:cents(v.principal),contribution:cents(v.contribution),months:duration,inflation:v.inflation/100,increase:v.raise/100,timing:v.timing,irregular};
-   const results=Object.entries(scenarios).map(([key,label])=>[label,project({...options,annual:v[key]/100})]);
+   const results=Object.entries(scenarios).map(([key,label])=>{
+    const gross=v[key]/100,net=(1+gross-Math.max(0,gross)*v.scenarioTax/100)*(1-v.scenarioCost/100)-1;
+    return [label,project({...options,annual:net})];
+   });
    const base=results[1][1], points=base.timeline.filter(p=>p.month%12===0);
    const value=cents=>number(cents/100/price,v.unit==="BTC"?8:2)+" "+currency[v.unit];
    return [
+    metrics([["Gelecekte hesabında göreceğin nominal para",money(base.balance)],["Bugünün parasıyla satın alma gücü",money(base.real)]]),
     metrics(results.flatMap(([label,r])=>[[label+" nominal",value(r.balance)],[label+" reel",money(r.real)]])),
-    metrics([["Yatırılan anapara",money(base.invested)],["Baz bileşik kazanç",money(base.gain)],["Kazanç / anapara",base.invested?pct(base.gain/base.invested):"—"]]),
+    metrics([["Yatırılan anapara",money(base.invested)],["Baz bileşik kazanç",money(base.gain)],["Son reel değer",money(base.real)],["Kazanç / anapara",base.invested?pct(base.gain/base.invested):"—"]]),
     el("p","Grafik TL baz senaryosudur. Reel tutar bugünün TL alım gücüdür. Yabancı birimler yalnızca son yıl için girilen fiyatla çevrilir."),
-    chart(points,[{key:"balance"},{key:"invested"}],p=>(p.month/12)+". yıl"+(v.age!==""?" · "+(+v.age+p.month/12)+" yaş":"")+" · Servet "+money(p.balance)+" · Anapara "+money(p.invested)+" · Reel "+money(p.real))
+    chart(points,[{key:"balance"},{key:"real"},{key:"invested"}],p=>(p.month/12)+". yıl"+(v.age!==""?" · "+(+v.age+p.month/12)+" yaş":"")+" · Servet "+money(p.balance)+" · Anapara "+money(p.invested)+" · Reel "+money(p.real))
    ];
   },"Yıllık oranlar aylık bileşik eşdeğere çevrilir. Katkı artışı her 12 ayda bir uygulanır.",[usePortfolio]);
   const targetOptions={manual:"Manuel hedef",...Object.fromEntries(v7.goals.map(g=>["g:"+g.id,g.name]))};

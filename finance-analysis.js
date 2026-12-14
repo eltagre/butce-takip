@@ -33,11 +33,12 @@ const FinanceAnalysis = (() => {
   const complete=periods.length>=3&&periods.every(p=>p.income>0&&p.expense>0);
   const income=complete?sum(periods.map(p=>p.income))/periods.length:null;
   const expense=complete?sum(periods.map(p=>p.expense))/periods.length:null;
+  const limits=periods.map(p=>p.budget??budget);
   const metrics=[
    ["Tasarruf oranı",25,complete?clamp((income-expense)/income/.20):null,"Üç tam ayın net tasarrufu / geliri. %20 ve üzeri tam puan.","Düzenli katkı hedefi belirle."],
    ["Borç yönetimi",20,complete&&debt!==null?clamp(1-debt/income/.40):null,"Aylık borç ödemesi / ortalama gelir. %40 ve üzeri sıfır puan.","Taksit toplamını ve pahalı borçları gözden geçir."],
    ["Acil durum fonu",20,complete&&liquid!==null?clamp(liquid/expense/6):null,"Likidite / ortalama aylık gider. Altı aylık gider tam puan.","Erişilebilir nakit rezervi oluştur."],
-   ["Harcama disiplini",20,complete&&budget>0?sum(periods.map(p=>clamp(2-p.expense/budget)))/periods.length:null,"Son üç tam ayın harcaması, girilen aylık bütçeyle karşılaştırılır.","Sürekli aşılan kategorilerde limit belirle."],
+   ["Harcama disiplini",20,complete&&limits.every(n=>n>0)?sum(periods.map((p,i)=>clamp(2-p.expense/limits[i])))/periods.length:null,"Son üç tam ayın harcaması, girilen aylık bütçeyle karşılaştırılır.","Sürekli aşılan kategorilerde limit belirle."],
    ["Portföy çeşitliliği",15,portfolio?(.5*clamp((portfolio.classes.length-1)/3)+.5*clamp((1-portfolio.largest)/.75)):null,
     "Varlık sınıfı sayısı ve en büyük pozisyonun payı eşit ağırlıklıdır.","Sınıf ve tek varlık yoğunlaşmasını izle."]
   ];

@@ -1,7 +1,7 @@
 "use strict";
 
 const FinanceInsights = (() => {
- const {el,field,tool,metrics,pct,money,chart}=FinanceUI;
+ const {el,field,tool,metrics,pct,money,number,chart}=FinanceUI;
  const assets=()=>{const priced=FinanceUI.currentPortfolioValue()!==null;return v8.assets.map(a=>({
   value:priced?v8AssetValueTry(a):null,type:v8TypeName(a.type),currency:a.currency||"TRY",
   liquidity:a.type==="deposit"?"Vadeye bağlı":a.liquidity==="liquid"?"Likit":a.liquidity==="illiquid"?"Likit olmayan":["cash","stock","fund","etf","gold","crypto","fx"].includes(a.type)?"Piyasada işlem gören / nakit":
@@ -26,7 +26,9 @@ const FinanceInsights = (() => {
    field("debt","Aylık toplam borç ödemesi (TL)","",{optional:true}),field("liquid","Likit acil durum fonu (TL)","",{optional:true})
   ],v=>{
    const cents=value=>value===""?null:FinanceMath.cents(value);
-   const report=FinanceAnalysis.health({periods:FinanceAnalysis.months(state.transactions,completeMonths()),
+   const keys=completeMonths();
+   const periods=FinanceAnalysis.months(state.transactions,keys).map((p,i)=>({...p,budget:FinanceMath.cents(FinanceFinalUI.monthly(keys[i])??0)}));
+   const report=FinanceAnalysis.health({periods,
     debt:cents(v.debt),liquid:cents(v.liquid),budget:FinanceMath.cents(state.monthlyBudget),portfolio:FinanceAnalysis.distribution(assets())});
    badge(report.score);
    const save=el("button","Bu ayın puanını kaydet");
@@ -37,12 +39,17 @@ const FinanceInsights = (() => {
    };
    const history=FinanceRecords.list("health").map(r=>({month:r.id.slice(7),score:r.value.score})).sort((a,b)=>a.month.localeCompare(b.month));
    const historyView=history.length?chart(history,[{key:"score"}],p=>p.month+" · "+p.score+"/100"):el("p","Kaydedilmiş aylık puan yok.");
+   const income=periods.reduce((sum,p)=>sum+p.income,0)/periods.length;
+   const expense=periods.reduce((sum,p)=>sum+p.expense,0)/periods.length;
+   const observations=metrics([["Ortalama aylık gelir",money(income)],["Ortalama aylık gider",money(expense)],
+    ["Tasarruf oranı",income>0?pct(1-expense/income):"—"],["Borç / gelir",income>0&&v.debt!==""?pct(cents(v.debt)/income):"—"],
+    ["Acil fonun karşıladığı süre",expense>0&&v.liquid!==""?number(cents(v.liquid)/expense,1)+" ay":"—"]]);
    const rows=report.metrics.map(([label,weight,score,reason,action])=>{
     const section=el("section");section.append(el("h4",label+" · %"+weight),
      el("p",score===null?"Yetersiz veri":pct(score)+" kriter puanı"),el("p",reason),el("p",action));return section;
    });
    return [el("h3",report.score===null?"Kesin puan için veri eksik":report.score+" / 100 · "+band(report.score)),
-    el("p","Değerlendirilebilen ağırlık: %"+report.coverage),save,historyView,...rows];
+    el("p","Değerlendirilebilen ağırlık: %"+report.coverage),observations,save,historyView,...rows];
   },"Boş borç alanı borçsuzluk varsayımı yapmaz. Acil durum fonuna ev ve araç ekleme. Bu gösterge resmi kredi notu veya profesyonel risk derecesi değildir.");
   panel.append(card);
  }

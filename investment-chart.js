@@ -26,7 +26,8 @@ const InvestmentChart=(()=>{
   const xLabel=make("output"),yLabel=make("output");xLabel.className="investment-x";yLabel.className="investment-y";
   xLabel.dataset.axis="date";yLabel.dataset.axis="value";
   const plot=svg("svg",{viewBox:"0 0 760 300",tabindex:"0",role:"group","aria-label":"Portföy grafiği. Ok tuşlarıyla tarih seç."});
-  outputs.append(plot,xLabel,yLabel);
+  const seriesLabels=make("div");seriesLabels.className="investment-series-values";
+  outputs.append(plot,xLabel,yLabel,seriesLabels);
   const capital=make("input");capital.type="checkbox";
   const capitalLabel=make("label","Anaparayı göster");capitalLabel.prepend(capital);
   const button=(parent,label,action)=>{const el=make("button",label);el.type="button";el.className="ghost";el.onclick=action;parent.append(el);return el;};
@@ -85,7 +86,7 @@ const InvestmentChart=(()=>{
    const slice=r=>r.points.filter(p=>p.date>=dates[lo]&&p.date<=dates[hi]);
    const showCapital=capital.checked&&mode!=="returns";
    const all=visible.flatMap(r=>slice(r).flatMap(p=>showCapital?[p.value,p.invested]:[p.value])).filter(Number.isFinite);
-   if(!all.length){plot.replaceChildren();xLabel.textContent=yLabel.textContent="";readout.textContent="Bu aralıkta görünür veri yok.";return;}
+   if(!all.length){plot.replaceChildren();seriesLabels.replaceChildren();xLabel.textContent=yLabel.textContent="";readout.textContent="Bu aralıkta görünür veri yok.";return;}
    let low=Infinity,high=-Infinity;
    for(const amount of all){low=Math.min(low,amount);high=Math.max(high,amount);}
    const pad=Math.max(mode==="returns"?.005:mode==="gold"?.001:.01,(high-low)*.07);
@@ -125,6 +126,24 @@ const InvestmentChart=(()=>{
     tracking.replaceChildren(svg("line",{x1:x(day),x2:x(day),y1:20,y2:266,class:"investment-crosshair","data-crosshair":"vertical"}));
     if(hasHorizontal)tracking.append(svg("line",{x1:54,x2:662,y1:y(horizontal.value),y2:y(horizontal.value),class:"investment-crosshair","data-crosshair":"horizontal"}));
     for(const [r,p] of points)if(Number.isFinite(p.value))tracking.append(svg("circle",{cx:x(day),cy:y(p.value),r:4,fill:r.color}));
+
+    seriesLabels.replaceChildren();
+    const labeled=points.filter(([,p])=>Number.isFinite(p.value)).map(([r,p])=>({series:r,point:p,y:y(p.value)})).sort((a,b)=>a.y-b.y);
+    yLabel.classList.toggle("investment-y-muted",labeled.length>1);
+    if(labeled.length>1){
+     const spacing=Math.min(23,240/(labeled.length-1));
+     const positions=[];
+     for(const [i,item] of labeled.entries())positions[i]=Math.max(20,item.y,(positions[i-1]??-Infinity)+spacing);
+     for(let i=positions.length-1;i>=0;i--)positions[i]=Math.min(266,positions[i],(positions[i+1]??Infinity)-spacing);
+     for(const [i,{series,point,y:actual}] of labeled.entries()){
+      const label=make("output",value(point.value));
+      label.dataset.seriesValue=series.name;label.title=series.name;label.style.color=series.color;
+      label.style.top=(positions[i]/300*100)+"%";
+      seriesLabels.append(label);
+      tracking.append(svg("line",{x1:x(day),y1:actual,x2:662,y2:positions[i],stroke:series.color,
+       "stroke-width":.8,"stroke-dasharray":"3 3","vector-effect":"non-scaling-stroke"}));
+     }
+    }
     xLabel.textContent=full.format(new Date(day));xLabel.style.left=(x(day)/760*100)+"%";
     yLabel.textContent=hasHorizontal?value(horizontal.value):"Fiyat yok";yLabel.style.top=((hasHorizontal?y(horizontal.value):20)/300*100)+"%";
     readout.replaceChildren(make("strong",xLabel.textContent));

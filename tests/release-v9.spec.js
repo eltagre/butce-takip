@@ -22,6 +22,7 @@ test("bank CSV previews income and expense, flags repeat imports and exports saf
  await expect(page.locator("#stmtStatus")).toContainText("2 işlem kaydedildi");
  await page.locator("#stmtFile").setInputFiles(fixture);
  await expect(page.locator("#stmtStatus")).toContainText("2 olası tekrar");
+ await expect(page.locator("#stmtBody input:checked")).toHaveCount(0);
  await page.locator("#stmtClose").click();
  await openSettings();
  const downloadPending=page.waitForEvent("download");

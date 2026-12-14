@@ -55,12 +55,14 @@ test("property, planning records and report work without ledger side effects",as
  await expect(property).toContainText("12.000");
  await page.locator('#v5Nav [data-view="finance"]').click();
  await page.locator("#financePlanOpen").click();
+ await page.locator("#financePlanDialog").getByRole("button",{name:"Pasif gelir",exact:true}).click();
  const passive=page.locator("#financePlanDialog section").filter({has:page.getByRole("heading",{name:"Pasif gelir takvimi"})});
  await passive.locator('[name="name"]').fill("Kira");
  await passive.locator('[name="date"]').fill("2027-01-03");
  await passive.locator('[name="amount"]').fill("350");
  await passive.getByRole("button",{name:"Planı kaydet"}).click();
- await expect(passive).toContainText("Tahmini");
+ await expect(passive.locator(".fi-plan-row")).toContainText("Kira");
+ await expect(passive.locator(".fi-plan-row")).toContainText("Tahmini");
  expect(await page.evaluate(()=>[FinanceRecords.list("passive").length,state.transactions.length])).toEqual([1,0]);
  await page.locator("#financePlanDialog").getByRole("button",{name:"Kapat"}).click();
  await page.locator('#v5Nav [data-view="budget"]').click();

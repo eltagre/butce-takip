@@ -15,3 +15,8 @@
 .investment-tooltip p { margin:4px 0; }
 #v8BtChart:has(.investment-axes),#v8CompareChart:has(.investment-axes) { height:auto; }
 #v8SharedAssumptions { margin:10px 0; }
+
+.investment-series-values{position:absolute;inset:0;pointer-events:none}
+.investment-series-values output{position:absolute;right:0;transform:translateY(-50%);padding:.1rem .24rem;background:var(--surface,#fff);border:1px solid currentColor;border-radius:.3rem;font-size:.7rem;white-space:nowrap}
+.investment-y-muted{opacity:0;pointer-events:none}
+.v7-goal dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.3rem .8rem;font-size:.85rem}.v7-goal dd{margin:0;overflow-wrap:anywhere}.v7-goal progress,.v7-budgetrow progress{width:100%}

@@ -1,12 +1,12 @@
 const SCOPE = self.registration.scope;
-const CACHE = "butcem-shell:" + SCOPE + ":9.0.4";
+const CACHE = "butcem-shell:" + SCOPE + ":9.0.5";
 const INDEX = new URL("index.html", SCOPE).href;
 const ASSETS = [
  "index.html", "manifest.json", "icon.svg", "design.css?v=8.7.4", "vendor/supabase-2.119.2.js",
- "supabase-config.js?v=8.2", "app.js?v=9.0.4", "finance-math.js?v=9", "finance-ui.js?v=9", "finance.css?v=9", "finance-analysis.js?v=9", "finance-insights.js?v=9", "finance-records.js?v=9", "finance-shopping.js?v=9", "finance-shopping-ui.js?v=9", "finance-planning.js?v=9", "finance-planning-ui.js?v=9", "finance-report.js?v=9", "sync-merge.js?v=9",
- "statements.js?v=9-feedback", "receipt-parser.js?v=9.0.2", "receipt-image.js?v=9.0.2", "receipts.js?v=9.0.2",
- "investment.css?v=1", "investment-assets.js?v=3", "investment-categories.js?v=1",
- "investment-engine.js?v=3", "investment-data.js?v=3", "investment-chart.js?v=2"
+ "supabase-config.js?v=8.2", "app.js?v=9.0.5","finance-final.js?v=1","finance-final-ui.js?v=1", "finance-math.js?v=9", "finance-ui.js?v=10", "finance.css?v=9", "finance-analysis.js?v=10", "finance-insights.js?v=10", "finance-records.js?v=9", "finance-shopping.js?v=9", "finance-shopping-ui.js?v=9", "finance-planning.js?v=9", "finance-planning-ui.js?v=10", "finance-report.js?v=10", "sync-merge.js?v=9",
+ "statements.js?v=9.0.5", "receipt-parser.js?v=9.0.2", "receipt-image.js?v=9.0.2", "receipts.js?v=9.0.2",
+ "investment.css?v=2", "investment-assets.js?v=3", "investment-categories.js?v=1",
+ "investment-engine.js?v=5", "investment-data.js?v=3", "investment-chart.js?v=3"
 ].map(path => new URL(path,SCOPE).href);
 
 self.addEventListener("install",event=>{
