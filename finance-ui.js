@@ -51,19 +51,19 @@ const FinanceUI = (() => {
   const legend=el("div");legend.className="investment-controls";
   const entries=[];
   const values=points.flatMap(p=>series.map(s=>p[s.key])).filter(Number.isFinite);
-  const min=Math.min(0,...values), span=Math.max(1,...values)-min;
+  const min=Math.min(0,...values), span=Math.max(Number.EPSILON,...values)-min;
   const x=i=>pad+i*(w-2*pad)/Math.max(1,points.length-1);
   const y=value=>h-pad-(value-min)*(h-2*pad)/span;
   const colors=["var(--chart-income)","var(--chart-expense)","var(--accent)"];
   for(const [index,s] of series.entries()){
    const path=document.createElementNS(ns,"polyline");
    path.setAttribute("points",points.filter(p=>Number.isFinite(p[s.key])).map(p=>x(points.indexOf(p))+","+y(p[s.key])).join(" "));
-   path.setAttribute("fill","none");path.setAttribute("stroke",colors[index]);path.setAttribute("stroke-width","2");
+   path.setAttribute("fill","none");path.setAttribute("stroke",colors[index%colors.length]);path.setAttribute("stroke-width","2");
    if(index)path.setAttribute("stroke-dasharray","5 3");
    const dot=document.createElementNS(ns,"circle");dot.setAttribute("r","4");dot.setAttribute("fill",colors[index%colors.length]);
    const name=s.label||({balance:"Nominal servet",real:"Reel satın alma gücü",invested:"Yatırılan anapara",propertyValue:"Gayrimenkul",alternative:"Alternatif yatırım"}[s.key]||s.key);
    const label=el("label",name),toggle=el("input");toggle.type="checkbox";toggle.checked=true;label.prepend(toggle);label.style.borderColor=colors[index%colors.length];legend.append(label);
-   entries.push({path,dot,toggle,key:s.key,name,color:colors[index%colors.length]});
+   entries.push({path,dot,toggle,key:s.key,name,color:colors[index%colors.length],format:s.format||money});
    toggle.onchange=()=>update(Number(control.value));svg.append(path,dot);
   }
   const marker=document.createElementNS(ns,"line");
@@ -80,7 +80,7 @@ const FinanceUI = (() => {
     item.dot.style.display=visible?"":"none";
     if(!visible)continue;
     item.dot.setAttribute("cx",x(index));item.dot.setAttribute("cy",y(v));
-    const label=el("span"," · "+item.name+" "+money(v));label.style.color=item.color;caption.append(label);
+    const label=el("span"," · "+item.name+" "+item.format(v));label.style.color=item.color;caption.append(label);
    }
   };
   const pick=event=>{const box=svg.getBoundingClientRect();update(Math.max(0,Math.min(points.length-1,Math.round(((event.clientX-box.left)/box.width*w-pad)/(w-2*pad)*(points.length-1)))));};

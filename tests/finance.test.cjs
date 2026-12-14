@@ -40,7 +40,8 @@ const Records=require("../finance-records");
 test("same brand normalizes package price, while free lines vanish after deleting the last expense",()=>{
  const line={id:1,name:"Süt 500 ml",brand:"Örnek",quantity:2,unit:"adet",net:5000,gross:6000,discount:1000,transactionId:"txn"};
  assert.equal(Shopping.comparable(line).price,5000);
- assert.equal(Shopping.comparable(line).key,Shopping.comparable({...line,name:"Süt 1 L",quantity:1}).key);
+ assert.notEqual(Shopping.comparable(line).key,Shopping.comparable({...line,name:"Süt 1 L",quantity:1}).key);
+ assert.equal(Shopping.comparable(line).key,Shopping.comparable({...line,name:"SUT 0,5 LT"}).key);
  const receipt={id:"receipt",store:"Market",lines:[line,{id:2,name:"Hediye",net:0}]};
  assert.equal(Shopping.activeLines([receipt,receipt],[{id:"txn",type:"expense",amount:50,description:"Market · Süt 500 ml",date:"2026-11-01"}]).length,2);
  assert.deepEqual(Shopping.activeLines([receipt],[]),[]);
@@ -53,6 +54,30 @@ test("fixed basket suppresses small samples and uses previous quantities",()=>{
  const after=[make("Süt",1,200),make("Ekmek",1,100),make("Pirinç",1,100)];
  assert.equal(Shopping.basket(prior,after).change,.5);
  assert.equal(Shopping.basket(prior.slice(1),after),null);
+});
+test("October–December demo receipts produce weighted baskets and searchable unbranded prices",()=>{
+ const names=["SÜT","Ekmek","Pirinç","Makarna","Yumurta 10'lu","Yoğurt"];
+ const receipts=[
+  ["2026-10-13",76,12,70,24,150,80],["2026-11-13",82,14,78,27,165,90],
+  ["2026-12-03",84,14,80,28,170,92],["2026-12-08",88,15,82,29,175,96],["2026-12-13",90,15,85,30,180,100]
+ ].map(([date,...costs],i)=>costs.map((net,index)=>({date,store:"Market "+(i%2),receiptId:String(i),name:names[index],quantity:index===0?2:1,unit:"adet",net:net*100,discount:i===4&&index===0?8000:0})));
+ const [[oct],[nov],[dec1],[dec2],[dec3]]=receipts.map(rows=>[rows]);
+ const december=Shopping.between(receipts.flat(),Shopping.range("month","2026-12-14"));
+ assert.equal(december.reduce((sum,row)=>sum+row.net,0),145300);
+ assert.equal(december.reduce((sum,row)=>sum+row.discount,0),8000);
+ assert.equal(receipts.flat().reduce((sum,row)=>sum+row.net,0),232100);
+ for(const [base,current,expected] of [[oct,nov,10.68],[nov,dec3,9.65],[oct,dec3,21.36],[dec1,dec3,6.84],[nov,december,6.21]]){
+  const basket=Shopping.basket(base,current);
+  assert.equal(basket.count,6);
+  assert.equal(Number((basket.change*100).toFixed(2)),expected);
+ }
+ const milk=[oct,nov,dec1,dec2,dec3].map(([row])=>({...row,...Shopping.comparable(row)}));
+ assert.deepEqual(milk.map(row=>row.price),[3800,4100,4200,4400,4500]);
+ assert.equal((Shopping.statistics(milk).rate*100).toFixed(2),"18.42");
+ const milkPack=name=>Shopping.comparable({name,unit:"adet",quantity:1,net:4500});
+ assert.equal(milkPack("SÜT 1L").key,milkPack("SUT 1000 ML").key);
+ assert.notEqual(milkPack("Yumurta 10'lu").key,milkPack("Yumurta 15'li").key);
+ assert.deepEqual(Shopping.range("1","2026-03-31"),["2026-02-28","2026-03-31"]);
 });
 test("revision merge is deterministic and old backup cannot revive a record",()=>{
  const first={id:"a",kind:"receipt",updatedAt:"2026-11-02T00:00:00Z",value:1};

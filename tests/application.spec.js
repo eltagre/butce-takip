@@ -240,7 +240,7 @@ test("V9 activation removes obsolete Bütçem shell without clearing unrelated c
  await page.goto("./upgrade-probe");
  const old=await page.evaluate(async()=>{
   const scope=new URL("./",location.href).href;
-  const key="butcem-shell:"+scope+":9.0.4";
+  const key="butcem-shell:"+scope+":9.0.5";
   await caches.open(key);
   await caches.open("unrelated-test-cache");
   localStorage.setItem("butcem_v1",JSON.stringify({monthlyBudget:1234,transactions:[]}));
@@ -252,7 +252,7 @@ test("V9 activation removes obsolete Bütçem shell without clearing unrelated c
  const names=await page.evaluate(()=>caches.keys());
  expect(names).not.toContain(old);
  expect(names).toContain("unrelated-test-cache");
- expect(names.some(name=>name.endsWith(":9.0.5"))).toBe(true);
+ expect(names.some(name=>name.endsWith(":9.0.6"))).toBe(true);
  expect(await page.evaluate(()=>state.monthlyBudget)).toBe(1234);
 });
 

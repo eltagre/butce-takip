@@ -200,6 +200,22 @@ function applyText(){
  q("receiptTotal").value=numberInput(parsed.total);
  if(parsed.store)q("receiptStore").value=parsed.store;
  if(parsed.date)q("receiptDate").value=parsed.date;
+ const normalize=FinanceShopping.canonical, store=normalize(q("receiptStore").value);
+ if(store){
+  const aliases=new Map();
+  for(const record of FinanceRecords.list("receipt").sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt))){
+   if(normalize(record.value.store)!==store)continue;
+   for(const row of record.value.lines){
+    if(row.ocrName||row.catalogName)aliases.set(normalize(row.ocrName||row.name),row);
+   }
+  }
+  for(const product of products){
+   const alias=aliases.get(normalize(product.name));
+   if(!alias||product.brand&&normalize(product.brand)!==normalize(alias.brand))continue;
+   product.catalogName=alias.catalogName||alias.name;
+   if(!product.brand)product.brand=alias.brand||"";
+  }
+ }
  q("receiptReviewConfirm").checked=false;
  draw();
 }

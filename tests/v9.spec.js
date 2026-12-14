@@ -33,17 +33,56 @@ test("shopping uses confirmed receipt lines and removes deleted transactions",as
  await page.locator("#receiptText").fill("BİM\n"+date+"\nSÜT 500 ML 40,00\nTOPLAM 40,00");
  await page.locator("#receiptParse").click();
  await page.locator("#receiptAccount").fill("Nakit");
- await page.locator('[aria-label="Marka"]').fill("Örnek");
  page.once("dialog",dialog=>dialog.accept());
  await page.locator("#receiptCommit").click();
  await page.locator('#v5Nav [data-view="budget"]').click();
  await page.locator("#financeShoppingOpen").click();
  await expect(page.locator("#financeShoppingDialog")).toContainText("40,00");
- expect(await page.evaluate(()=>backupObject().financeV9.records[0].value.lines[0].brand)).toBe("Örnek");
+ expect(await page.evaluate(()=>backupObject().financeV9.records[0].value.lines[0].brand)).toBe("");
+ const shopping=page.locator("#financeShoppingDialog");
+ await expect(shopping.locator("#shoppingProducts option").first()).toBeAttached();
+ await shopping.locator('[name="view"]').selectOption("products");
+ await shopping.locator('[name="product"]').fill("sut");
+ await expect(shopping.getByText("Tek gözlem")).toBeVisible();
  await page.locator("#financeShoppingDialog").getByRole("button",{name:"Kapat"}).click();
  await page.evaluate(()=>{state.transactions=[];save();});
  await page.locator("#financeShoppingOpen").click();
  await expect(page.locator("#financeShoppingDialog")).toContainText("yapılandırılmış fiş bulunamadı");
+});
+test("shopping ranges, fixed basket, receipt editing and deletion use the same ledger",async({page})=>{
+ await page.goto("./");
+ await page.evaluate(()=>{
+  for(const [date,factor] of [["2026-12-03",1],["2026-12-13",1.25]]){
+   const lines=["Süt 1 L","Ekmek","Pirinç"].map((name,index)=>{
+    const transactionId=date+"-"+index,net=(index+1)*4000*factor;
+    state.transactions.push({id:transactionId,type:"expense",amount:net/100,description:"BİM · "+name,date,category:"Gıda"});
+    return {id:index,transactionId,name,unit:"adet",quantity:1,net,gross:net,discount:0};
+   });
+   FinanceRecords.put("receipt",{id:date,store:"BİM",date,lines},date);
+  }
+  save();
+ });
+ await page.locator('#v5Nav [data-view="budget"]').click();
+ await page.locator("#financeShoppingOpen").click();
+ const shopping=page.locator("#financeShoppingDialog");
+ await shopping.locator('[name="period"]').selectOption("custom");
+ await shopping.locator('[name="start"]').fill("2026-12-01");
+ await shopping.locator('[name="end"]').fill("2026-12-31");
+ await shopping.locator('[name="view"]').selectOption("basket");
+ await expect(shopping).toContainText("%25");
+ await expect(shopping).toContainText("Ay içi fiş tarihleri");
+ await shopping.locator('[name="view"]').selectOption("receipts");
+ await shopping.locator("summary").first().click();
+ await shopping.getByRole("button",{name:"Ürün ve tarih düzenle"}).click();
+ await shopping.locator('details form [name="date"]').fill("2026-12-04");
+ await shopping.locator('details form [name="name"]').first().fill("Süt 1000 ML");
+ await shopping.getByRole("button",{name:"Fiş düzenlemesini kaydet"}).click();
+ expect(await page.evaluate(()=>state.transactions.find(t=>t.id==="2026-12-03-0").date)).toBe("2026-12-04");
+ await shopping.locator("summary").first().click();
+ page.once("dialog",event=>event.accept());
+ await shopping.getByRole("button",{name:"Fişi sil"}).click();
+ expect(await page.evaluate(()=>state.transactions.length)).toBe(3);
+ expect(await page.evaluate(()=>FinanceRecords.list("receipt").length)).toBe(1);
 });
 test("property, planning records and report work without ledger side effects",async({page})=>{
  await page.goto("./");
