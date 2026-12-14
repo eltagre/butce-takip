@@ -37,13 +37,40 @@ const DEFAULT_CATS=["Yemek","Kahve","Market","Benzin","Ulaşım","Alışveriş",
 const $=s=>document.querySelector(s);
 function currentMonth(){let d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`}
 let selectedMonth=currentMonth();
+let transactionPage=0, transactionFilterKey="";
 function normalize(raw){
   const s=(raw&&typeof raw==="object")?raw:{};
   const existing=Array.isArray(s.categories)?s.categories.filter(Boolean):[];const categories=existing.length?[...new Set(existing)]:[...DEFAULT_CATS];return {dataVersion:DATA_VERSION,transactions:Array.isArray(s.transactions)?s.transactions:[],monthlyBudget:Number(s.monthlyBudget)||0,categories,lastBackupAt:s.lastBackupAt||null,settingsUpdatedAt:s.settingsUpdatedAt||null,lastCloudSyncAt:s.lastCloudSyncAt||null};
 }
-function load(){try{return normalize(JSON.parse(localStorage.getItem(KEY)))}catch(e){return normalize(null)}}
-let state=load();
-function save(renderNow=true,queueSync=true){if(!accountMatches())throw Error("Yerel kayıtlar başka hesaba bağlı.");state.dataVersion=DATA_VERSION;localStorage.setItem(KEY,JSON.stringify(state));if(renderNow)render();if(queueSync)queueCloudSync()}
+function readLedger(raw){try{return normalize(JSON.parse(raw))}catch{return normalize(null)}}
+let savedLedger=localStorage.getItem(KEY);
+let state=readLedger(savedLedger);
+function save(renderNow=true,queueSync=true){
+ if(!accountMatches())throw Error("Yerel kayıtlar başka hesaba bağlı.");
+ const latest=localStorage.getItem(KEY);
+ let next=state;
+ if(latest!==savedLedger){
+  const baseline=readLedger(savedLedger), stored=readLedger(latest);
+  const original=new Map(baseline.transactions.map(t=>[txKey(t),t]));
+  const local=new Map(state.transactions.map(t=>[txKey(t),t]));
+  const combined=new Map(stored.transactions.map(t=>[txKey(t),t]));
+  for(const [key,transaction] of local){
+   if(!original.has(key)||(combined.has(key)&&JSON.stringify(transaction)!==JSON.stringify(original.get(key))))combined.set(key,transaction);
+  }
+  for(const key of original.keys())if(!local.has(key))combined.delete(key);
+  next={...state,transactions:[...combined.values()]};
+  for(const key of ["monthlyBudget","categories","lastBackupAt","settingsUpdatedAt","lastCloudSyncAt"]){
+   if(JSON.stringify(state[key])===JSON.stringify(baseline[key]))next[key]=stored[key];
+  }
+ }
+ next.dataVersion=DATA_VERSION;
+ const serialized=JSON.stringify(next);
+ localStorage.setItem(KEY,serialized);
+ savedLedger=serialized;
+ state=next;
+ if(renderNow)render();
+ if(queueSync)queueCloudSync();
+}
 function money(n){return new Intl.NumberFormat("tr-TR",{style:"currency",currency:"TRY",maximumFractionDigits:2}).format(n||0)}
 function today(){let d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
 function shift(mk,n){let [y,m]=mk.split("-").map(Number),d=new Date(y,m-1+n,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`}
@@ -624,10 +651,37 @@ function render(){
  const fIncome=filtered.filter(t=>budgetType(t)==="income").reduce((s,t)=>s+Number(t.amount||0),0),fExpense=filtered.filter(t=>budgetType(t)==="expense").reduce((s,t)=>s+Number(t.amount||0),0);
  if($("#txnFilterSummary"))$("#txnFilterSummary").textContent=`Gelir ${money(fIncome)} · Harcama ${money(fExpense)} · Net ${money(fIncome-fExpense)} · ${filtered.filter(t=>budgetType(t)==="transfer").length} transfer`;
  if(!filtered.length)list.innerHTML='<div class="small">Bu filtrelerde işlem bulunamadı.</div>';
- filtered.forEach(t=>{let r=document.createElement("div");r.className="item v52-item v6-tappable";r.onclick=e=>{if(!e.target.closest("button"))openTxn(t.type,t)};let l=document.createElement("div");l.className="v52-item-main";let title=document.createElement("div"),meta=document.createElement("div");title.className="v52-item-title";title.textContent=t.description||t.category;meta.className="meta";meta.textContent=`${t.category} • ${t.date} • ${t.payment}`;l.append(title,meta);if(t.cardName){let pill=document.createElement("span");pill.className="v6-account-pill";pill.textContent=t.cardName;l.appendChild(pill)}let side=document.createElement("div");side.className="v52-item-side";let a=document.createElement("div");a.className="amount "+(budgetType(t)==="transfer"?"":t.type==="income"?"good":"bad");a.textContent=(t.type==="income"?"+":"-")+money(t.amount);let acts=document.createElement("div");acts.className="v52-actions";let edit=document.createElement("button");edit.className="ghost";edit.type="button";edit.textContent="Düzenle";edit.onclick=()=>openTxn(t.type,t);let del=document.createElement("button");del.className="ghost v52-delete";del.type="button";del.textContent="Sil";del.onclick=()=>deleteTransaction(t.id);acts.append(edit,del);side.append(a,acts);r.append(l,side);list.appendChild(r)});
+ const pageSize=100, pageCount=Math.max(1,Math.ceil(filtered.length/pageSize));
+ const filterKey=JSON.stringify([selectedMonth,search,scope,ft,fc,fp,sort]);
+ if(filterKey!==transactionFilterKey){transactionPage=0;transactionFilterKey=filterKey;}
+ transactionPage=Math.min(transactionPage,pageCount-1);
+ filtered.slice(transactionPage*pageSize,(transactionPage+1)*pageSize).forEach(t=>{let r=document.createElement("div");r.className="item v52-item v6-tappable";r.onclick=e=>{if(!e.target.closest("button"))openTxn(t.type,t)};let l=document.createElement("div");l.className="v52-item-main";let title=document.createElement("div"),meta=document.createElement("div");title.className="v52-item-title";title.textContent=t.description||t.category;meta.className="meta";meta.textContent=`${t.category} • ${t.date} • ${t.payment}`;l.append(title,meta);if(t.cardName){let pill=document.createElement("span");pill.className="v6-account-pill";pill.textContent=t.cardName;l.appendChild(pill)}let side=document.createElement("div");side.className="v52-item-side";let a=document.createElement("div");a.className="amount "+(budgetType(t)==="transfer"?"":t.type==="income"?"good":"bad");a.textContent=(t.type==="income"?"+":"-")+money(t.amount);let acts=document.createElement("div");acts.className="v52-actions";let edit=document.createElement("button");edit.className="ghost";edit.type="button";edit.textContent="Düzenle";edit.onclick=()=>openTxn(t.type,t);let del=document.createElement("button");del.className="ghost v52-delete";del.type="button";del.textContent="Sil";del.onclick=()=>deleteTransaction(t.id);acts.append(edit,del);side.append(a,acts);r.append(l,side);list.appendChild(r)});
+ if(pageCount>1){
+  const nav=document.createElement("nav");
+  nav.className="row";
+  nav.setAttribute("aria-label","İşlem listesi sayfaları");
+  const current=document.createElement("span");
+  current.textContent="Sayfa "+(transactionPage+1)+" / "+pageCount;
+  current.setAttribute("aria-live","polite");
+  for(const [caption,step] of [["Önceki sayfa",-1],["Sonraki sayfa",1]]){
+   const button=document.createElement("button");
+   button.type="button";button.className="ghost";button.textContent=caption;
+   button.disabled=transactionPage+step<0||transactionPage+step>=pageCount;
+   button.onclick=()=>{
+    transactionPage+=step;
+    render();
+    const buttons=list.querySelectorAll("nav button");
+    const preferred=buttons[step>0?1:0];
+    (preferred.disabled?buttons[step>0?0:1]:preferred).focus();
+   };
+   nav.append(button);
+  }
+  nav.insertBefore(current,nav.lastChild);
+  list.append(nav);
+ }
 }
 if("serviceWorker"in navigator){
-  navigator.serviceWorker.register("sw.js?v=9.0.6").then(reg=>{
+  navigator.serviceWorker.register("sw.js?v=9.0.7").then(reg=>{
     reg.update().catch(()=>{});
     if(reg.waiting) reg.waiting.postMessage("SKIP_WAITING");
     reg.addEventListener("updatefound",()=>{
