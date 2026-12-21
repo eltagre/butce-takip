@@ -1,4 +1,4 @@
-import { benchmarkRange, investmentBenchmarks } from "./investment-benchmarks.mjs";
+import { benchmarkRange, housingGrowth, housingRegions, investmentBenchmarks } from "./investment-benchmarks.mjs";
 import { evdsDeposits, evdsRows, validRange } from "./deposit-rates.mjs";
 
 const corsHeaders = {
@@ -88,9 +88,9 @@ Deno.serve(async (req) => {
       try { const data=await evdsInflation(start,end); return json({ok:true,provider:"tcmb-evds",action,data,fetchedAt:new Date().toISOString(),cache:{hit:false,stale:false,scope:"provider"}}); }
       catch(e){ return json({ok:false,error:e instanceof Error?e.message:String(e)},502); }
     }
-    const evdsAction=action==="deposit_rates"||action==="investment_benchmarks";
+    const evdsAction=action==="deposit_rates"||action==="investment_benchmarks"||action==="housing_growth";
     if (!evdsAction && !apiKey) return json({ ok:false, error:"TWELVE_DATA_API_KEY bulunamadı" }, 500);
-    if (!["quote","history","search","deposit_rates","investment_benchmarks"].includes(action)) return json({ok:false,error:"Geçersiz action"},400);
+    if (!["quote","history","search","deposit_rates","investment_benchmarks","housing_growth"].includes(action)) return json({ok:false,error:"Geçersiz action"},400);
     if (!symbol) return json({ok:false,error:"Sembol gerekli"},400);
     if (!/^[A-Z0-9./:_ -]{1,40}$/.test(symbol)) return json({ok:false,error:"Geçersiz sembol"},400);
     if (!/^(1min|5min|15min|30min|45min|1h|2h|4h|8h|1day|1week|1month)$/.test(interval)) return json({ok:false,error:"Geçersiz interval"},400);
@@ -103,6 +103,18 @@ Deno.serve(async (req) => {
     }
     if (!(await rpc(`user:${userId}`, 60))) return json({ok:false,error:"Çok hızlı istek. Biraz sonra tekrar dene.",retryAfter:60},429,{"Retry-After":"60"});
 
+    if (action==="housing_growth") {
+      const region=String(body.region||u.searchParams.get("region")||"TR").toUpperCase();
+      if(!Object.hasOwn(housingRegions,region))return json({ok:false,error:"Geçersiz konut fiyat endeksi bölgesi"},400);
+      if(!(await rpc("provider:evds:housing_growth",15)))return json({ok:false,error:"TCMB veri kotası dolu."},429,{"Retry-After":"60"});
+      const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Istanbul"}).format(new Date());
+      try {
+        const data=await housingGrowth(region,today,Deno.env.get("EVDS_API_KEY"));
+        return json({ok:true,provider:"tcmb-evds",action,data,fetchedAt:new Date().toISOString()});
+      }catch{
+        return json({ok:false,error:"TCMB konut fiyat endeksi alınamadı."},502);
+      }
+    }
     if (evdsAction) {
       const deposits=action==="deposit_rates";
       const today = new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Istanbul"}).format(new Date());

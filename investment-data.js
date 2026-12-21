@@ -79,5 +79,17 @@ const InvestmentData=(()=>{
   }
   return result;
  }
- return {prepare,depositHistory,benchmarks,normalize};
+ function withManualInflation(benchmark,start,end,annualPercent){
+  if(annualPercent===null)return benchmark;
+  if(!Number.isFinite(annualPercent)||annualPercent<=-100)throw Error("Manuel yıllık enflasyon yüzde -100’den büyük olmalı.");
+  const months=[];
+  const cursor=new Date(start.slice(0,7)+"-01T00:00:00Z");
+  for(let n=0;cursor.toISOString().slice(0,7)<=end.slice(0,7);n++,cursor.setUTCMonth(cursor.getUTCMonth()+1)){
+   months.push([cursor.toISOString().slice(0,10),100*(1+annualPercent/100)**(n/12)]);
+  }
+  const {cpi:ignored,...errors}=benchmark.errors||{};
+  return {...benchmark,cpi:months,errors,sources:{...benchmark.sources,cpi:{label:"Manuel varsayım · sabit yıllık %"+annualPercent}}};
+ }
+ return {prepare,depositHistory,benchmarks,normalize,withManualInflation};
 })();
+if(typeof module!=="undefined")module.exports=InvestmentData;

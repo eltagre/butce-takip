@@ -21,6 +21,30 @@ const FinanceUI = (() => {
   row.append(input);
   return row;
  };
+ function sourced(form,key,value,source){
+  const input=form.elements[key];
+  if(!input)return;
+  let note=input.parentElement.querySelector("[data-value-source]");
+  if(!note){
+   note=el("small");note.dataset.valueSource="";
+   input.after(note);input.addEventListener("input",()=>{note.textContent=input.value===""?"Değer girilmedi":"Manuel varsayım";});
+  }
+  if(value!==undefined)input.value=value??"";
+  note.textContent=source;
+ }
+ function recentMonths(day){
+  const cursor=new Date(day.slice(0,7)+"-01T00:00:00Z");
+  return Array.from({length:3},()=>{cursor.setUTCMonth(cursor.getUTCMonth()-1);return cursor.toISOString().slice(0,7);}).reverse();
+ }
+ function recentLedger(months){
+  const totals=months.map(month=>{
+   const rows=state.transactions.filter(t=>t.date?.startsWith(month)&&["income","expense"].includes(budgetType(t)));
+   const sum=kind=>rows.filter(t=>budgetType(t)===kind).reduce((n,t)=>n+FinanceMath.cents(t.amount),0);
+   return {income:sum("income"),expense:sum("expense")};
+  });
+  return {expenses:totals.every(p=>p.expense>0)?totals.reduce((n,p)=>n+p.expense,0)/300:null,
+   savings:totals.every(p=>p.income>0&&p.expense>0)?Math.max(0,totals.reduce((n,p)=>n+p.income-p.expense,0)/300):null};
+ }
  function metrics(items){
   const list=el("dl");list.className="fi-metrics";
   for(const [label,value] of items){const cell=el("div");cell.append(el("dt",label),el("dd",value));list.append(cell);}
@@ -103,7 +127,7 @@ const FinanceUI = (() => {
   const {cents,project,target,freedom}=FinanceMath;
   const investment=(initial=0)=>[field("principal","Başlangıç sermayesi",initial),field("contribution","Aylık katkı",0)];
   const rates=()=>[percentField("bear","Kötümser yıllık getiri (%)",-5),percentField("base","Baz yıllık getiri (%)",0),percentField("bull","İyimser yıllık getiri (%)",5)];
-  const currency={TRY:"TL",USD:"USD",XAU:"Gram altın",BTC:"BTC"};
+  const currency={TRY:"TL",USD:"USD",EUR:"EUR",XAU:"Gram altın",BTC:"BTC"};
   const scenarios={bear:"Kötümser",base:"Baz",bull:"İyimser"};
   const usePortfolio=el("button","Portföy değerini al");usePortfolio.type="button";usePortfolio.className="ghost";
   usePortfolio.onclick=()=>{
@@ -145,28 +169,71 @@ const FinanceUI = (() => {
     chart(points,[{key:"balance"},{key:"real"},{key:"invested"}],p=>(p.month/12)+". yıl"+(v.age!==""?" · "+(+v.age+p.month/12)+" yaş":"")+" · Servet "+money(p.balance)+" · Anapara "+money(p.invested)+" · Reel "+money(p.real))
    ];
   },"Yıllık oranlar aylık bileşik eşdeğere çevrilir. Katkı artışı her 12 ayda bir uygulanır.",[usePortfolio]);
-  const targetOptions={manual:"Manuel hedef",...Object.fromEntries(v7.goals.map(g=>["g:"+g.id,g.name]))};
+  const months=recentMonths(today()),ledger=recentLedger(months);
+  const goals=v7.goals.filter(goal=>!goal.archived);
+  const firstGoal=goals.length?"g:"+goals[0].id:"manual";
+  const targetOptions={manual:"Manuel hedef",...Object.fromEntries(goals.map(g=>["g:"+g.id,g.name]))};
   const targetTool=tool("Finansal hedef",[
-   field("goal","Mevcut hedef","manual",{choices:targetOptions}),...investment(),...rates(),
-   field("target","Hedef miktarı",1000000),field("unit","Hedef birimi","TRY",{choices:currency}),
+   field("goal","Mevcut hedef",firstGoal,{choices:targetOptions}),field("principal","Mevcut birikim (hedef biriminde)",""),field("contribution","Aylık katkı (hedef biriminde)",""),...rates(),
+   field("target","Hedef miktarı",""),field("unit","Hedef birimi","TRY",{choices:currency}),
    field("price","Hedef tarihindeki birim fiyatı (TL)","",{optional:true}),
    field("date","Hedef tarihi","",{type:"date"})
   ],v=>{
    const now=new Date(), due=new Date(v.date+"T00:00:00");
    if(!(due>now))throw Error("Gelecekte bir hedef tarihi seç.");
    const months=Math.max(1,(due.getFullYear()-now.getFullYear())*12+due.getMonth()-now.getMonth()-(due.getDate()<now.getDate()?1:0));
+   if(!(Number(v.target)>0))throw Error("Pozitif bir hedef miktarı gir.");
    const price=v.unit==="TRY"?1:Number(v.price);
    if(!(price>0))throw Error("Hedef birimi için fiyat varsayımı gerekli.");
-   const results=Object.entries(scenarios).map(([key,label])=>[label,target({principal:cents(v.principal),contribution:cents(v.contribution),annual:v[key]/100,target:cents(v.target*price),months})]);
+   const results=Object.entries(scenarios).map(([key,label])=>[label,target({principal:cents(v.principal*price),contribution:cents(v.contribution*price),annual:v[key]/100,target:cents(v.target*price),months})]);
    const base=results[1][1];
    return [metrics([["İlerleme",pct(base.progress)],["Eksik sermaye",money(base.gap)],["Gereken aylık katkı",base.required===null?"Ulaşılamıyor":money(base.required)],["Baz tahmini tarih",dateAfter(base.reached)],...results.map(([label,r])=>[label,monthsText(r.reached)])])];
-  },"Katkılar ay sonunda yapılır. Mevcut hedef seçimi, kayıt oluşturmadan tutar ve tarihi bu hesaba taşır.");
+  },"Katkılar ay sonunda yapılır. Mevcut hedef seçimi tutar ve tarihi bu hesaba taşır. Birikim ve aylık katkıyı hedef biriminde gir. Varsayılan gelecek fiyat, tüm tutarları TL sonucuna çevirmek için kullanılır.");
   const goalForm=targetTool.querySelector("form");
-  goalForm.elements.goal.onchange=()=>{
-   const selected=v7.goals.find(goal=>"g:"+goal.id===goalForm.elements.goal.value);if(!selected)return;
-   goalForm.elements.target.value=selected.target;goalForm.elements.principal.value=selected.current||0;
-   goalForm.elements.date.value=selected.date||"";goalForm.elements.unit.value="TRY";
-  };
+  function loadGoal(){
+   const selected=goals.find(goal=>"g:"+goal.id===goalForm.elements.goal.value);
+   if(!selected){
+    for(const key of ["target","principal","date","contribution","price"])sourced(goalForm,key,null,"Manuel giriş");
+    sourced(goalForm,"unit","TRY","Manuel varsayım");
+    sourced(goalForm,"base",0,"Manuel varsayım");
+    return;
+   }
+   const source="Otomatik · kayıtlı hedef";
+   const balance=FinanceFinalUI.linkedGoal(selected);
+   const history=FinanceRecords.list("goalContribution").map(row=>row.value)
+    .filter(row=>row.goalId===selected.id&&months.some(month=>row.date.startsWith(month)));
+   const enough=months.every(month=>history.some(row=>row.date.startsWith(month)));
+   const pace=enough?Math.max(0,history.reduce((sum,row)=>sum+(row.direction==="withdrawal"?-row.amount:row.amount),0)/300):null;
+   sourced(goalForm,"target",selected.target,source);
+   sourced(goalForm,"date",selected.date,selected.date?source:"Hedef tarihi kayıtlı değil");
+   sourced(goalForm,"unit",selected.currency==="Gram altın"?"XAU":selected.currency||"TRY",source);
+   sourced(goalForm,"principal",balance,balance==null?"Bağlı birikim kaynağı kullanılamıyor":source);
+   sourced(goalForm,"contribution",pace??(selected.monthly||null),pace!==null?"Otomatik · son 3 tamamlanmış ayın net hedef katkısı":
+    selected.monthly?"Otomatik · kayıtlı katkı planı":"Katkı geçmişi yetersiz · elle girilebilir");
+   sourced(goalForm,"base",Number(selected.annual||0)*100,"Otomatik · kayıtlı getiri varsayımı");
+   sourced(goalForm,"price",null,"Gelecekteki kur veya fiyat için manuel varsayım");
+  }
+  goalForm.elements.goal.onchange=loadGoal;
+  loadGoal();
+  for(const key of ["bear","bull"])sourced(goalForm,key,undefined,"Manuel varsayım");
+  if(!goals.length){
+   if(ledger.expenses===null)goalForm.after(el("p","Acil durum fonu önermek için son üç tamamlanmış ayın her birinde gider kaydı gerekiyor."));
+   else{
+    const suggestion=Math.round(ledger.expenses*300)/100;
+    const choose=el("button","Acil durum fonu önerisini kullan · "+money(suggestion*100));
+    choose.type="button";choose.className="ghost";
+    choose.onclick=()=>{
+     sourced(goalForm,"target",suggestion,"Otomatik öneri · 3 aylık ortalama yaşam giderinin 3 katı");
+     sourced(goalForm,"principal",0,"Manuel varsayım · henüz birikim belirtilmedi");
+     sourced(goalForm,"contribution",ledger.savings,ledger.savings===null?"Tasarruf geçmişi yetersiz":"Otomatik · son 3 ayın ortalama net tasarrufu");
+     const save=el("button","Öneriyi hedef olarak aç");
+     save.type="button";save.className="ghost";
+     save.onclick=()=>{v7OpenGoal();document.querySelector("#v7GoalName").value="Acil durum fonu";document.querySelector("#v7GoalTarget").value=goalForm.elements.target.value;document.querySelector("#v7GoalDate").value=goalForm.elements.date.value;};
+     choose.replaceWith(save);
+    };
+    goalForm.after(choose);
+   }
+  }
   const liberty=tool("Finansal özgürlük",[
    ...investment(),field("expenses","Aylık yaşam gideri",""),field("passive","Düzenli aylık pasif gelir",0),
    percentField("annual","Beklenen yıllık reel getiri (%)"),
@@ -179,6 +246,13 @@ const FinanceUI = (() => {
     ["Tahmini yaş",v.age!==""&&r.reached!==null?number(+v.age+r.reached/12,1):"—"],
     ...[3,3.5,4].map(rate=>["%"+number(rate,1)+" çekim",money(freedom({...opts,withdrawal:rate/100}).capital)])])];
   },"Bugünün TL alım gücü ve sabit reel katkı kullanılır. Çekim oranları garantili veya risksiz değildir.");
+  const freedomForm=liberty.querySelector("form");
+  const portfolio=currentPortfolioValue();
+  const rounded=value=>value===null?null:Math.round(value*100)/100;
+  sourced(freedomForm,"expenses",rounded(ledger.expenses),ledger.expenses===null?"Gider geçmişi yetersiz · elle girilebilir":"Otomatik · son 3 tamamlanmış ayın ortalama gideri");
+  sourced(freedomForm,"principal",rounded(portfolio),portfolio===null?"Güncel portföy değeri yok · elle girilebilir":"Otomatik · güncel portföy");
+  sourced(freedomForm,"contribution",rounded(ledger.savings),ledger.savings===null?"Tasarruf geçmişi yetersiz · elle girilebilir":"Otomatik · son 3 tamamlanmış ayın ortalama net tasarrufu");
+  for(const key of ["annual","withdrawal","passive"])sourced(freedomForm,key,undefined,"Manuel varsayım");
   panel.append(projection,targetTool,liberty,FinancePlanningUI.property());
  }
  function currentPortfolioValue(){
@@ -188,5 +262,5 @@ const FinanceUI = (() => {
   if(v8.assets.some(a=>!(a.qty>0&&a.price>0)||!(["USD","TRY"].includes(a.currency||"TRY")||a.currency==="EUR"&&Number(a.eurRate)>0)||a.marketUpdatedAt&&!(Math.abs(Date.now()-Date.parse(a.marketUpdatedAt))<=7*86400000)))return null;
   return v8TotalTry();
  }
- return {el,field,metrics,tool,chart,pct,money,number,simulation,currentPortfolioValue,dateAfter};
+ return {el,field,sourced,metrics,tool,chart,pct,money,number,simulation,currentPortfolioValue,dateAfter};
 })();

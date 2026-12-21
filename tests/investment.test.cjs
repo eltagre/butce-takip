@@ -57,3 +57,16 @@ test("category archive survives a stale rename and Turkish names normalize",()=>
  const b={...a,name:"İş gideri",updatedAt:"2025-01-03T00:00:00Z",archiveAt:undefined,archived:false};
  assert.deepEqual([merge([a],[b])[0].archived,merge([a],[b])[0].aliases],[true,["İş"]]);
 });
+
+test("manual inflation replaces only CPI with an explicitly sourced monthly scenario",()=>{
+ const {withManualInflation}=require("../investment-data");
+ const official={usd:[["2025-01-01",35]],cpi:[["2025-01-01",300]],errors:{cpi:"unavailable",gold:"unavailable"}};
+ assert.equal(withManualInflation(official,"2025-01-01","2026-01-01",null),official);
+ const result=withManualInflation(official,"2025-01-01","2026-01-01",20);
+ assert.equal(result.cpi.length,13);
+ assert.ok(Math.abs(result.cpi.at(-1)[1]-120)<1e-9);
+ assert.match(result.sources.cpi.label,/Manuel/);
+ assert.deepEqual(result.usd,official.usd);
+ assert.equal(result.errors.cpi,undefined);
+ assert.throws(()=>withManualInflation(official,"2025-01-01","2026-01-01",-100));
+});
