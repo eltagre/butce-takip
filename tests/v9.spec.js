@@ -155,6 +155,8 @@ test("simulation fills personal records and labels manual overrides",async({page
  });
  await page.locator('#v5Nav [data-view="assets"]').click();
  const panel=page.locator("#v8SimulationPanel");
+ page.once("dialog",dialog=>dialog.accept());
+ await panel.getByRole("button",{name:"Kayıtlardan yeniden doldur"}).click();
  const freedom=panel.locator("section").filter({has:page.getByRole("heading",{name:"Finansal özgürlük",exact:true})});
  await expect(freedom.locator('[name="expenses"]')).toHaveValue("1000");
  await expect(freedom.locator('[name="contribution"]')).toHaveValue("500");

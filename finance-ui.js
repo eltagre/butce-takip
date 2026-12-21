@@ -253,7 +253,13 @@ const FinanceUI = (() => {
   sourced(freedomForm,"principal",rounded(portfolio),portfolio===null?"Güncel portföy değeri yok · elle girilebilir":"Otomatik · güncel portföy");
   sourced(freedomForm,"contribution",rounded(ledger.savings),ledger.savings===null?"Tasarruf geçmişi yetersiz · elle girilebilir":"Otomatik · son 3 tamamlanmış ayın ortalama net tasarrufu");
   for(const key of ["annual","withdrawal","passive"])sourced(freedomForm,key,undefined,"Manuel varsayım");
-  panel.append(projection,targetTool,liberty,FinancePlanningUI.property());
+  const reload=el("button","Kayıtlardan yeniden doldur");
+  reload.type="button";reload.className="ghost";
+  reload.onclick=()=>{
+   if(!confirm("Simülasyon alanları son kayıtlardan yeniden doldurulacak. Elle yaptığın girişler bu ekranda sıfırlanır."))return;
+   panel.replaceChildren();simulation();
+  };
+  panel.append(reload,projection,targetTool,liberty,FinancePlanningUI.property());
  }
  function currentPortfolioValue(){
   if(!v8.assets.length)return null;
