@@ -152,11 +152,8 @@ test("simulation fills personal records and labels manual overrides",async({page
   }
   v8.assets.push({id:"home",name:"Ev",type:"realestate",currency:"TRY",qty:1,price:130000,cost:100000,propertyPlan:{rent:2000,maintenance:300,tax:100,housingRegion:"TR41"}});
   v81Market=async()=>({provider:"tcmb-evds",data:{region:"Bursa, Eskişehir, Bilecik",start:"2025-11-01",end:"2026-11-01",percent:25}});
-  document.querySelector("#v8SimulationPanel").replaceChildren();
-  FinanceUI.simulation();
-  document.querySelector("#v8SimulationPanel").classList.add("active");
-  document.body.dataset.view="assets";
  });
+ await page.locator('#v5Nav [data-view="assets"]').click();
  const panel=page.locator("#v8SimulationPanel");
  const freedom=panel.locator("section").filter({has:page.getByRole("heading",{name:"Finansal özgürlük",exact:true})});
  await expect(freedom.locator('[name="expenses"]')).toHaveValue("1000");
