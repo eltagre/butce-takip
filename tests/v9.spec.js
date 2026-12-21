@@ -140,3 +140,33 @@ test("monthly report renders a PDF in Chromium",async({page,browserName})=>{
  expect(pdf.subarray(0,5).toString()).toBe("%PDF-");
  expect(pdf.length).toBeGreaterThan(5000);
 });
+
+test("simulation fills personal records and labels manual overrides",async({page})=>{
+ await page.goto("./");
+ await page.evaluate(()=>{
+  const cursor=new Date(today().slice(0,7)+"-01T00:00:00Z");
+  for(let i=0;i<3;i++){
+   cursor.setUTCMonth(cursor.getUTCMonth()-1);
+   const date=cursor.toISOString().slice(0,10);
+   state.transactions.push({date,type:"expense",amount:1000,category:"Market"},{date,type:"income",amount:1500,category:"Maaş"});
+  }
+  v8.assets.push({id:"home",name:"Ev",type:"realestate",currency:"TRY",qty:1,price:130000,cost:100000,propertyPlan:{rent:2000,maintenance:300,tax:100,housingRegion:"TR41"}});
+  v81Market=async()=>({provider:"tcmb-evds",data:{region:"Bursa, Eskişehir, Bilecik",start:"2025-11-01",end:"2026-11-01",percent:25}});
+ });
+ await page.locator('#v5Nav [data-view="assets"]').click();
+ const panel=page.locator("#v8SimulationPanel");
+ page.once("dialog",dialog=>dialog.accept());
+ await panel.getByRole("button",{name:"Kayıtlardan yeniden doldur"}).click();
+ const freedom=panel.locator("section").filter({has:page.getByRole("heading",{name:"Finansal özgürlük",exact:true})});
+ await expect(freedom.locator('[name="expenses"]')).toHaveValue("1000");
+ await expect(freedom.locator('[name="contribution"]')).toHaveValue("500");
+ const property=panel.locator("section").filter({has:page.getByRole("heading",{name:"Gayrimenkul yatırım analizi",exact:true})});
+ await expect(property.locator('[name="price"]')).toHaveValue("100000");
+ await expect(property.locator('[name="rent"]')).toHaveValue("2000");
+ await expect(property.locator('[name="appreciation"]')).toHaveValue("25");
+ await property.locator('[name="appreciation"]').fill("20");
+ await expect(property.locator('[name="appreciation"] + small')).toHaveText("Manuel varsayım");
+ await panel.getByRole("button",{name:/Acil durum fonu önerisini kullan/}).click();
+ await expect(panel.locator('[name="target"]')).toHaveValue("3000");
+ expect(await page.evaluate(()=>v7.goals.length)).toBe(0);
+});

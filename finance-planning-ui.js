@@ -1,12 +1,15 @@
 "use strict";
 
 const FinancePlanningUI = (() => {
- const {el,field,tool,metrics,chart,pct,money,number}=FinanceUI;
+ const {el,field,sourced,tool,metrics,chart,pct,money,number}=FinanceUI;
  const {cents}=FinanceMath;
  let propertyReport=null;
  const percentField=(key,label,value=0,min=-99.99)=>field(key,label,value,{min,max:1000});
  function property(){
+  const assets=v8.assets.filter(asset=>asset.type==="realestate");
   const toolCard=tool("Gayrimenkul yatırım analizi",[
+   field("asset","Kayıtlı mülk",assets[0]?.id||"",{choices:{"":"Manuel giriş",...Object.fromEntries(assets.map(asset=>[asset.id,asset.name]))}}),
+   field("housingRegion","Konut fiyat endeksi bölgesi","TR",{choices:{TR:"Türkiye",TR41:"Bursa, Eskişehir, Bilecik"}}),
    field("price","Satın alma bedeli (TL)",0),field("rent","Aylık kira (TL)",0),
    percentField("rentGrowth","Yıllık kira artışı (%)"),percentField("appreciation","Yıllık değer artışı (%)"),
    field("vacancy","Yıllık boş kalma (ay)",0,{max:12}),field("maintenance","Yıllık bakım ve aidat (TL)",0),
@@ -30,7 +33,54 @@ const FinancePlanningUI = (() => {
     ["Basit amortisman",report.amortization===null?"Pozitif gelir yok":number(report.amortization,1)+" yıl"],
     ["İlk yıl net nakit akışı",money(points[0].flow)],...rows]),
     chart(points,[{key:"propertyValue"},{key:"alternative"}],p=>p.year+". yıl · Gayrimenkul "+money(p.propertyValue)+" · Alternatif "+money(p.alternative)+" · Yıllık akış "+money(p.flow))];
-  },"Yıllık giderler sabit varsayılır. Kredi eşit taksitlidir. Vergi ve satış giderlerinden yalnızca girilen giderler hesaba katılır. Karşılaştırma grafiğinde kira nakit akışı alternatif orandan yeniden değerlenir.");
+  },"Geçmiş TCMB konut endeksi değişimi, gelecekteki değer artışı için düzenlenebilir bir varsayımdır. Yıllık giderler sabit varsayılır. Kredi eşit taksitlidir. Vergi ve satış giderlerinden yalnızca girilen giderler hesaba katılır. Karşılaştırma grafiğinde kira nakit akışı alternatif orandan yeniden değerlenir.");
+  const form=toolCard.querySelector("form");
+  const settings=["rent","maintenance","tax","housingRegion"];
+  const refresh=el("button","TCMB konut endeksini al");
+  const save=el("button","Kira ve giderleri mülke kaydet");
+  for(const button of [refresh,save]){button.type="button";button.className="ghost";form.insertBefore(button,form.lastElementChild);}
+  const asset=()=>assets.find(row=>row.id===form.elements.asset.value);
+  let request=0;
+  const appreciation=form.elements.appreciation;
+  appreciation.addEventListener("input",()=>{request++;refresh.disabled=false;});
+  async function loadIndex(){
+   const version=++request,region=form.elements.housingRegion.value;
+   refresh.disabled=true;
+   sourced(form,"appreciation",undefined,"TCMB konut fiyat endeksi alınıyor…");
+   try{
+    const response=await v81Market("housing_growth",{region},6*60*60*1000);
+    if(version!==request||!form.isConnected)return;
+    const {data}=response;
+    if(response.provider!=="tcmb-evds"||!Number.isFinite(data?.percent)||!InvestmentEngine.date(data.start)||!InvestmentEngine.date(data.end))
+     throw Error("Konut endeksi doğrulanamadı.");
+    sourced(form,"appreciation",Number(data.percent.toFixed(4)),"Otomatik varsayım · TCMB "+data.region+" · "+data.start.slice(0,7)+" → "+data.end.slice(0,7));
+   }catch{
+    if(version===request)sourced(form,"appreciation",null,"TCMB konut endeksi alınamadı · elle girilebilir");
+   }finally{if(version===request)refresh.disabled=false;}
+  }
+  function loadAsset(){
+   const row=asset(),plan=row?.propertyPlan;
+   request++;refresh.disabled=false;
+   const price=row?.currency==="TRY"?v8AssetCostTry(row):null;
+   sourced(form,"price",price>0?price:null,price>0?"Otomatik · kayıtlı TL alış maliyeti":"Kayıtlı TL maliyet yok · elle girilebilir");
+   for(const key of settings)sourced(form,key,plan?.[key]??(key==="housingRegion"?"TR":0),plan?.[key]!=null?"Otomatik · mülk kaydı":"Manuel varsayım");
+   sourced(form,"appreciation",row?null:0,"Manuel varsayım");
+   save.disabled=!row;
+   if(row)void loadIndex();
+  }
+  save.onclick=()=>{
+   const row=v8.assets.find(item=>item.id===form.elements.asset.value);
+   if(!row||!accountMatches()||!settings.every(key=>form.elements[key].checkValidity()))return;
+   row.propertyPlan=Object.fromEntries(settings.map(key=>[key,key==="housingRegion"?form.elements[key].value:form.elements[key].valueAsNumber]));
+   v8Save(false);
+   for(const key of settings)sourced(form,key,undefined,"Otomatik · mülk kaydı");
+   v6Toast("Kira ve giderler mülke kaydedildi.");
+  };
+  refresh.onclick=loadIndex;
+  form.elements.asset.onchange=loadAsset;
+  form.elements.housingRegion.onchange=loadIndex;
+  for(const key of ["rentGrowth","vacancy","closing","credit","annual","term","alternative"])sourced(form,key,undefined,"Manuel varsayım");
+  if(asset())queueMicrotask(()=>{if(form.isConnected)loadAsset();});else loadAsset();
   return toolCard;
  }
  function publishComparison(){

@@ -11,13 +11,13 @@ export function benchmarkRange(start,end,today){
  return evdsDate(start)===start&&evdsDate(end)===end&&start<=end&&end<=today&&
   (Date.parse(end)-Date.parse(start))/DAY<=7306;
 }
-export function benchmarkRows(items,id,start,end){
- const {code,unit}=specs[id], values=new Map();
+export function benchmarkRows(items,id,start,end,spec=specs[id]){
+ const {code,unit}=spec, values=new Map();
  for(const row of items){
   const rawDate=row.Tarih??row.DATE??row.date??row.YEAR_MONTH;
   const month=/^(\d{4})-(\d{1,2})$/.exec(String(rawDate??""));
   let day=evdsDate(rawDate)||(month?evdsDate(month[1]+"-"+month[2].padStart(2,"0")+"-01"):null);
-  if(id==="cpi"&&day)day=day.slice(0,7)+"-01";
+  if((id==="cpi"||id==="housing")&&day)day=day.slice(0,7)+"-01";
   const raw=row[code.replaceAll(".","_")]??row[code];
   const text=String(raw??"").trim();
   const normalized=/^\d{1,3}(?:,\d{3})+\.\d+$/.test(text)?text.replaceAll(",",""):text.replace(",",".");
@@ -53,4 +53,23 @@ export async function investmentBenchmarks(start,end,key){
  }
  if(!Object.keys(result.sources).length)throw Error("TCMB EVDS tarihsel ölçüt verisi alınamadı.");
  return result;
+}
+
+export const housingRegions=Object.freeze({TR:"Türkiye",TR41:"Bursa, Eskişehir, Bilecik"});
+
+export async function housingGrowth(region,end,key){
+ if(!Object.hasOwn(housingRegions,region)||evdsDate(end)!==end)throw Error("Konut fiyat endeksi bölgesi veya tarihi geçersiz.");
+ const cursor=new Date(end.slice(0,7)+"-01T00:00:00Z");
+ cursor.setUTCMonth(cursor.getUTCMonth()-16);
+ const start=cursor.toISOString().slice(0,10);
+ const code="TP.KFE."+region;
+ const parse=items=>benchmarkRows(items,"housing",start,end,{code,unit:1});
+ let rows=[];
+ if(key){try{rows=parse(await evdsRows([code],start,end,key));}catch{}}
+ if(rows.length<13)rows=parse(await publicEvdsRows([code],start,end,"5"));
+ const last=rows.at(-1);
+ if(!last||Date.parse(end)-Date.parse(last[0])>95*DAY)throw Error("Güncel konut fiyat endeksi bulunamadı.");
+ const first=rows.find(row=>row[0]===String(Number(last[0].slice(0,4))-1)+last[0].slice(4));
+ if(!first)throw Error("12 aylık karşılaştırma için konut fiyat endeksi yetersiz.");
+ return {code,region:housingRegions[region],start:first[0],end:last[0],percent:(last[1]/first[1]-1)*100};
 }

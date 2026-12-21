@@ -252,7 +252,7 @@ test("V9 activation removes obsolete Bütçem shell without clearing unrelated c
  const names=await page.evaluate(()=>caches.keys());
  expect(names).not.toContain(old);
  expect(names).toContain("unrelated-test-cache");
- expect(names.some(name=>name.endsWith(":9.0.7"))).toBe(true);
+ expect(names.some(name=>name.endsWith(":9.0.8"))).toBe(true);
  expect(await page.evaluate(()=>state.monthlyBudget)).toBe(1234);
 });
 

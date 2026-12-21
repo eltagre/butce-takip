@@ -681,7 +681,7 @@ function render(){
  }
 }
 if("serviceWorker"in navigator){
-  navigator.serviceWorker.register("sw.js?v=9.0.7").then(reg=>{
+  navigator.serviceWorker.register("sw.js?v=9.0.8").then(reg=>{
     reg.update().catch(()=>{});
     if(reg.waiting) reg.waiting.postMessage("SKIP_WAITING");
     reg.addEventListener("updatefound",()=>{
@@ -1020,6 +1020,7 @@ function v8InvestmentOptions(){
   contribution:Number(value("v8BtContribution")),cashFlows:v8CashFlows(value("investmentCashFlows")),frequency:value("v8BtFrequency"),rebalance:value("v8BtRebalance"),
   fee:Number(value("investmentFee"))/100,
   allowLegacy:$("#investmentManualTry").checked,
+  manualInflation:value("investmentManualInflation")===""?null:Number(value("investmentManualInflation")),
   depositScenario:{
    rateMode:value("investmentDepositRateMode"),taxMode:value("investmentDepositTaxMode"),
    contributionDays:Number(value("investmentDepositContributionDays")||value("investmentDepositDays")),
@@ -1050,7 +1051,7 @@ async function v8InvestmentCore(rows,options){
 async function v8InvestmentRun(rows,options){
  const result=await v8InvestmentCore(rows,options);
  const benchmark=await (options.benchmark||InvestmentData.benchmarks(result.start,result.end));
- return InvestmentEngine.measure(result,benchmark);
+ return InvestmentEngine.measure(result,InvestmentData.withManualInflation(benchmark,options.start,options.end,options.manualInflation??null));
 }
 function v8ShowInvestmentMetrics(host,scenarios){
  host.replaceChildren();
@@ -1088,7 +1089,7 @@ function v8ShowInvestmentMetrics(host,scenarios){
     (result.benchmarkErrors[key]?" · "+result.benchmarkErrors[key]:trend.change===null?" · Dönem uçlarında gözlem eksik.":
      trend.partial?" · Son yayımlanmış aya kadar.":"")));
   }
-  const note=create("p","Her katkı, işlem günündeki kur ve gram altın fiyatı ile o ayın yayımlanmış TÜFE endeksi üzerinden çevrilir. "+
+  const note=create("p","Her katkı için işlem günündeki kur ve gram altın fiyatı ile ilgili ayın TÜFE endeksi veya etiketli manuel enflasyon varsayımı kullanılır. "+
    "Günlük ölçütlerde en fazla 7 gün geriye gidilir ve gözlem tarihi gösterilir. Reel TL başlangıç ayının alım gücüyle ifade edilir. "+
    "Getiri grafiği nominal TL zaman ağırlıklı getirisini gösterir. "+
    (result.benchmarkFetchedAt?"EVDS verisi "+new Date(result.benchmarkFetchedAt).toLocaleString("tr-TR",{timeZone:"Europe/Istanbul"})+" tarihinde alındı.":""));
@@ -1563,7 +1564,7 @@ function v5Init(){
  $("#v8AddBtRow").onclick=()=>{v8.btRows.push({symbol:"",weight:0});v8Save(false)};
  $("#v8RunBacktest").onclick=async()=>{
   const button=$("#v8RunBacktest"),status=$("#v81HistoryStatus");button.disabled=true;status.textContent="Tarihli fiyatlar hazırlanıyor…";
-  try{v8ShowBacktest(await v8InvestmentRun(v8.btRows,v8InvestmentOptions()));status.textContent="Tarihli fiyatlarla hesaplandı.";}
+  try{v8ShowBacktest(await v8InvestmentRun(v8.btRows,v8InvestmentOptions()));status.textContent=$("#investmentManualTry").checked?"Tarihli fiyatlarla hesaplandı · manuel CSV girdisi etkin.":"Tarihli piyasa fiyatlarıyla hesaplandı.";}
   catch(error){status.textContent=error.message;for(const id of ["v8BtStats","investmentBacktestMetrics","investmentBacktestPeriods"])$("#"+id).replaceChildren();$("#v8BtRange").textContent="—";v8DrawChart(null);}
   finally{button.disabled=false;}
  };

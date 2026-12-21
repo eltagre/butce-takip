@@ -267,5 +267,5 @@ const FinanceFinalUI=(()=>{
    transfer();v7Save();
   };
  }
- return {monthly,renderBudget,renderCategories,renderAccounts,goalRender,goalSources,wealthHistory,setup};
+ return {linkedGoal,monthly,renderBudget,renderCategories,renderAccounts,goalRender,goalSources,wealthHistory,setup};
 })();
